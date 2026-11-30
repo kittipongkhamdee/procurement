@@ -251,7 +251,7 @@ function ProcurementModal({
     if (!request || !w804) return;
     const { data } = await createClient()
       .from("proc_purchase_vendors")
-      .select("seq, vendor_id, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, delivered_date")
+      .select("seq, vendor_id, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount")
       .eq("purchase_request_id", request.id)
       .order("seq");
     const { data: more } = await createClient()
@@ -280,7 +280,6 @@ function ProcurementModal({
         receiptNo: r.receipt_no ?? "",
         receiptDate: r.receipt_date ?? null,
         amount: r.receipt_amount != null ? String(r.receipt_amount) : "",
-        deliveredDate: r.delivered_date ?? null,
       })),
     );
   }
@@ -328,7 +327,7 @@ function ProcurementModal({
     }
     formData.set("receipt_amount", receiptsOfSeq.some((m) => m.vendorSeq === 1) ? primaryReceiptAmount : "");
     formData.set("more_receipts_json", JSON.stringify(receiptsOfSeq.map((m) => ({ vendorSeq: m.vendorSeq, receiptType: m.receiptType, receiptBook: m.receiptBook, receiptNo: m.receiptNo, receiptDate: m.receiptDate ?? "", amount: m.amount }))));
-    formData.set("extra_vendors_json", JSON.stringify(w804 ? extraVendors.map((x, i) => ({ vendorId: x.vendorId, receiptType: x.receiptType, receiptBook: x.receiptBook, receiptNo: x.receiptNo, receiptDate: x.receiptDate ?? "", deliveredDate: x.deliveredDate ?? "", amount: receiptsOfSeq.some((m) => m.vendorSeq === i + 2) ? x.amount : "" })) : []));
+    formData.set("extra_vendors_json", JSON.stringify(w804 ? extraVendors.map((x, i) => ({ vendorId: x.vendorId, receiptType: x.receiptType, receiptBook: x.receiptBook, receiptNo: x.receiptNo, receiptDate: x.receiptDate ?? "", amount: receiptsOfSeq.some((m) => m.vendorSeq === i + 2) ? x.amount : "" })) : []));
     const equipmentNames = filled.filter((r) => effectiveItemClass(r, type === "จ้าง") === "equipment").map((r) => r.name.trim());
     const materialNames = filled.filter((r) => effectiveItemClass(r, type === "จ้าง") === "material").map((r) => r.name.trim());
     setSaving(true);
@@ -622,12 +621,6 @@ function ProcurementModal({
                     vendorTotal={vendorItemsTotal(items, seq)}
                   />
                   <div className="sm:col-span-2">
-                    <label className="label">วันที่ได้รับมอบพัสดุจากร้านนี้</label>
-                    <div className="sm:w-64">
-                      {x ? <ThaiDatePicker value={x.deliveredDate} onChange={(iso) => patchX({ deliveredDate: iso })} /> : <ThaiDatePicker name="delivered_date" defaultValue={request?.delivered_date ?? null} />}
-                    </div>
-                  </div>
-                  <div className="sm:col-span-2">
                     <p className="mb-1 text-sm font-medium text-slate-700">รายการที่ซื้อจากร้านนี้</p>
                     {seq === 1 && type === "ซื้อ" && approvalId && (
                       <button type="button" onClick={pullApprovalItems} disabled={pulling} className="btn-secondary btn-sm mb-2">
@@ -660,7 +653,7 @@ function ProcurementModal({
             })}
             <button
               type="button"
-              onClick={() => setExtraVendors((rows) => [...rows, { key: `n${Date.now()}`, vendorId: "", receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null, amount: "", deliveredDate: null }])}
+              onClick={() => setExtraVendors((rows) => [...rows, { key: `n${Date.now()}`, vendorId: "", receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null, amount: "" }])}
               className="btn-secondary btn-sm"
             >
               + เพิ่มร้านค้า
@@ -870,7 +863,7 @@ function ProcurementModal({
   );
 }
 
-type ExtraVendorRow = { key: string; vendorId: string; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string; deliveredDate: string | null };
+type ExtraVendorRow = { key: string; vendorId: string; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string };
 type MoreReceiptRow = { key: string; vendorSeq: number; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string };
 
 function vendorItemsTotal(items: ItemRow[], seq: number) {
