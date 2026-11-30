@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ReceiptTypeSelect } from "@/components/receipt-type-select";
 import { SearchableSelect } from "@/components/searchable-select";
-import { RECEIPT_TYPES } from "@/lib/w119";
+import { RECEIPT_TYPES, addWorkingDays } from "@/lib/w119";
 import { approvalUsage } from "@/lib/approval-budget";
 import { useAuth } from "@/lib/AuthContext";
 import { formatThaiDate } from "@/lib/thai";
@@ -197,6 +197,9 @@ function ProcurementModal({
   // ใบเสร็จเพิ่มเติมของแต่ละร้าน (ใบที่ 2 เป็นต้นไป; ใบแรกใช้ช่องปกติของร้านนั้น) — ร้านเดียวออกได้หลายใบ
   const [moreReceipts, setMoreReceipts] = useState<MoreReceiptRow[]>([]);
   const [primaryReceiptAmount, setPrimaryReceiptAmount] = useState(request?.receipt_amount != null ? String(request.receipt_amount) : "");
+  // วันที่ในใบเสร็จของร้านที่ 1 (ควบคุมด้วย state เพื่อคำนวณกำหนดรายงานผล 5 วันทำการ ตาม ว 804 ข้อ ๓.๑)
+  const [primaryReceiptDate, setPrimaryReceiptDate] = useState<string | null>(request?.receipt_date ?? null);
+  const [reportDate, setReportDate] = useState<string | null>(request?.report_date ?? null);
   const [primaryVendorId, setPrimaryVendorId] = useState(request?.vendor_id ?? "");
   const vendorLabel = (id: string) => lookups.vendors.find((v) => v.id === id)?.name ?? "";
   const [itemsLoaded, setItemsLoaded] = useState(!request);
@@ -213,6 +216,16 @@ function ProcurementModal({
     if (v?.vat_registered === false) setVatType("none");
     else if (v?.vat_registered === true && vatType === "none") setVatType("include");
   }
+  // ว 804 ข้อ ๓.๑: รายงานสรุปผลภายใน ๕ วันทำการ นับถัดจากวันที่ดำเนินการจัดซื้อ — นับจากวันที่ในใบเสร็จที่เกิดก่อนสุด (เตือนอย่างเดียว ไม่บล็อก)
+  const receiptDates = w804
+    ? [primaryReceiptDate, ...extraVendors.map((x) => x.receiptDate), ...moreReceipts.filter((m) => m.vendorSeq <= extraVendors.length + 1).map((m) => m.receiptDate)].filter((d): d is string => !!d)
+    : [];
+  const earliestReceipt = receiptDates.length > 0 ? [...receiptDates].sort()[0] : null;
+  const reportDeadline = earliestReceipt ? addWorkingDays(earliestReceipt, 5) : null;
+  const reportDeadlineWarning =
+    reportDate && reportDeadline && reportDate > reportDeadline
+      ? `วันรายงานผลเกินกำหนด 5 วันทำการนับจากวันที่ในใบเสร็จที่เกิดก่อนสุด (${formatThaiDate(earliestReceipt as string)}) — ครบกำหนดวันที่ ${formatThaiDate(reportDeadline)} (ไม่นับวันหยุดนักขัตฤกษ์ จึงอาจยังไม่เกินจริง) บันทึกได้ตามปกติ`
+      : null;
   const days = recordDate && deliveryDate && deliveryDate >= recordDate ? Math.round((Date.parse(deliveryDate) - Date.parse(recordDate)) / 86_400_000) + 1 : null;
 
   // โครงการเดิมที่ไม่อยู่ในปีปัจจุบัน — ให้ยังเลือกค้างไว้ได้ตอนแก้ไข
@@ -345,6 +358,8 @@ function ProcurementModal({
         setMoreReceipts([]);
         setPrimaryReceiptAmount("");
         setPrimaryVendorId("");
+        setPrimaryReceiptDate(null);
+        setReportDate(null);
         setProjectId("");
         setRecordDate(null);
         setDeliveryDate(null);
@@ -601,7 +616,7 @@ function ProcurementModal({
                   </div>
                   <div>
                     <label className="label">ลงวันที่ (หลักฐาน)</label>
-                    {x ? <ThaiDatePicker value={x.receiptDate} onChange={(iso) => patchX({ receiptDate: iso })} /> : <ThaiDatePicker name="receipt_date" defaultValue={request?.receipt_date ?? null} />}
+                    {x ? <ThaiDatePicker value={x.receiptDate} onChange={(iso) => patchX({ receiptDate: iso })} /> : <ThaiDatePicker name="receipt_date" value={primaryReceiptDate} onChange={setPrimaryReceiptDate} />}
                   </div>
                   <div>
                     <label className="label">เล่มที่</label>
@@ -724,7 +739,8 @@ function ProcurementModal({
             </div>
             <div>
               <label className="label">วันรายงานสรุปผล / ขอเบิกจ่าย</label>
-              <ThaiDatePicker name="report_date" defaultValue={request?.report_date ?? null} />
+              <ThaiDatePicker name="report_date" value={reportDate} onChange={setReportDate} />
+              {reportDeadlineWarning && <p className="mt-1 text-xs text-amber-700">{reportDeadlineWarning}</p>}
             </div>
             {/* กรอกได้เฉพาะเมื่อเลือกเงินยืม — fieldset disabled ไม่ส่งค่าช่องข้างในไปกับฟอร์ม */}
             <fieldset disabled={funding !== "loan"} className="contents [&:disabled_.input]:cursor-not-allowed [&:disabled_.input]:opacity-50 [&:disabled_label]:opacity-50">
