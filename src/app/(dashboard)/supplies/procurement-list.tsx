@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ReceiptTypeSelect } from "@/components/receipt-type-select";
+import { SearchableSelect } from "@/components/searchable-select";
 import { RECEIPT_TYPES } from "@/lib/w119";
 import { approvalUsage } from "@/lib/approval-budget";
 import { useAuth } from "@/lib/AuthContext";
@@ -57,6 +58,7 @@ type Request = {
   egp_no: string | null;
   method: string;
   receipt_type: string | null;
+  receipt_amount?: number | null;
   receipt_book: string | null;
   receipt_no: string | null;
   receipt_date: string | null;
@@ -191,6 +193,9 @@ function ProcurementModal({
   const [items, setItems] = useState<ItemRow[]>([{ ...EMPTY_ITEM_ROW }]);
   // ว 804 ซื้อหลายร้านค้าในครั้งเดียว: ร้านที่ 1 = ช่องร้านค้าหลักด้านล่าง, ร้านที่ 2 เป็นต้นไป = รายการนี้ (แต่ละร้านมีหลักฐานการรับเงินของตัวเอง)
   const [extraVendors, setExtraVendors] = useState<ExtraVendorRow[]>([]);
+  // ใบเสร็จเพิ่มเติมของแต่ละร้าน (ใบที่ 2 เป็นต้นไป; ใบแรกใช้ช่องปกติของร้านนั้น) — ร้านเดียวออกได้หลายใบ
+  const [moreReceipts, setMoreReceipts] = useState<MoreReceiptRow[]>([]);
+  const [primaryReceiptAmount, setPrimaryReceiptAmount] = useState(request?.receipt_amount != null ? String(request.receipt_amount) : "");
   const [primaryVendorId, setPrimaryVendorId] = useState(request?.vendor_id ?? "");
   const vendorLabel = (id: string) => lookups.vendors.find((v) => v.id === id)?.name ?? "";
   const [itemsLoaded, setItemsLoaded] = useState(!request);
@@ -245,9 +250,26 @@ function ProcurementModal({
     if (!request || !w804) return;
     const { data } = await createClient()
       .from("proc_purchase_vendors")
-      .select("seq, vendor_id, receipt_type, receipt_book, receipt_no, receipt_date")
+      .select("seq, vendor_id, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount")
       .eq("purchase_request_id", request.id)
       .order("seq");
+    const { data: more } = await createClient()
+      .from("proc_purchase_receipts")
+      .select("id, vendor_seq, receipt_type, receipt_book, receipt_no, receipt_date, amount")
+      .eq("purchase_request_id", request.id)
+      .order("vendor_seq")
+      .order("seq");
+    setMoreReceipts(
+      (more ?? []).map((r) => ({
+        key: `r${r.id}`,
+        vendorSeq: r.vendor_seq,
+        receiptType: r.receipt_type ?? "ใบเสร็จรับเงิน",
+        receiptBook: r.receipt_book ?? "",
+        receiptNo: r.receipt_no ?? "",
+        receiptDate: r.receipt_date ?? null,
+        amount: r.amount != null ? String(r.amount) : "",
+      })),
+    );
     setExtraVendors(
       (data ?? []).map((r) => ({
         key: `v${r.seq}`,
@@ -256,6 +278,7 @@ function ProcurementModal({
         receiptBook: r.receipt_book ?? "",
         receiptNo: r.receipt_no ?? "",
         receiptDate: r.receipt_date ?? null,
+        amount: r.receipt_amount != null ? String(r.receipt_amount) : "",
       })),
     );
   }
@@ -291,7 +314,19 @@ function ProcurementModal({
         }
       }
     }
-    formData.set("extra_vendors_json", JSON.stringify(w804 ? extraVendors.map((x) => ({ vendorId: x.vendorId, receiptType: x.receiptType, receiptBook: x.receiptBook, receiptNo: x.receiptNo, receiptDate: x.receiptDate ?? "" })) : []));
+    // ร้านที่ออกใบเสร็จหลายใบ ต้องระบุจำนวนเงินของทุกใบ (ใบแรก + ใบเพิ่มเติม)
+    const receiptsOfSeq = w804 ? moreReceipts.filter((m) => m.vendorSeq <= extraVendors.length + 1) : [];
+    for (const seq of new Set(receiptsOfSeq.map((m) => m.vendorSeq))) {
+      const firstAmount = seq === 1 ? primaryReceiptAmount : extraVendors[seq - 2]?.amount;
+      const group = receiptsOfSeq.filter((m) => m.vendorSeq === seq);
+      if (!(Number(firstAmount) > 0) || group.some((m) => !(Number(m.amount) > 0))) {
+        await toastError(`ร้านค้าที่ ${seq} มีหลายใบเสร็จ — กรุณากรอกจำนวนเงินของทุกใบเสร็จ (ใบแรกและใบเพิ่มเติม)`);
+        return;
+      }
+    }
+    formData.set("receipt_amount", receiptsOfSeq.some((m) => m.vendorSeq === 1) ? primaryReceiptAmount : "");
+    formData.set("more_receipts_json", JSON.stringify(receiptsOfSeq.map((m) => ({ vendorSeq: m.vendorSeq, receiptType: m.receiptType, receiptBook: m.receiptBook, receiptNo: m.receiptNo, receiptDate: m.receiptDate ?? "", amount: m.amount }))));
+    formData.set("extra_vendors_json", JSON.stringify(w804 ? extraVendors.map((x, i) => ({ vendorId: x.vendorId, receiptType: x.receiptType, receiptBook: x.receiptBook, receiptNo: x.receiptNo, receiptDate: x.receiptDate ?? "", amount: receiptsOfSeq.some((m) => m.vendorSeq === i + 2) ? x.amount : "" })) : []));
     const equipmentNames = filled.filter((r) => effectiveItemClass(r, type === "จ้าง") === "equipment").map((r) => r.name.trim());
     const materialNames = filled.filter((r) => effectiveItemClass(r, type === "จ้าง") === "material").map((r) => r.name.trim());
     setSaving(true);
@@ -306,6 +341,8 @@ function ProcurementModal({
         form.reset();
         setItems([{ ...EMPTY_ITEM_ROW }]);
         setExtraVendors([]);
+        setMoreReceipts([]);
+        setPrimaryReceiptAmount("");
         setPrimaryVendorId("");
         setProjectId("");
         setRecordDate(null);
@@ -522,22 +559,17 @@ function ProcurementModal({
             <p className="text-xs text-slate-500 sm:col-span-2">กรอกส่วนด้านล่างหลังซื้อเสร็จ (ใช้ในรายงานสรุปผลการจัดซื้อและใบติดใบเสร็จรับเงิน)</p>
             <div className="sm:col-span-2">
               <label className="label">{extraVendors.length > 0 ? "ร้านค้าที่ 1 (ร้านค้าหลัก)" : "ร้านค้า / ผู้ขาย"}</label>
-              <select
+              <SearchableSelect
                 name="vendor_id"
                 defaultValue={request?.vendor_id ?? ""}
-                onChange={(e) => {
-                  setPrimaryVendorId(e.target.value);
-                  onVendorChange(e.target.value);
+                onChange={(v) => {
+                  setPrimaryVendorId(v);
+                  onVendorChange(v);
                 }}
-                className="input w-full"
-              >
-                <option value="">-- เลือกจากรายชื่อร้านค้า/ผู้ขาย --</option>
-                {lookups.vendors.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+                options={lookups.vendors.map((v) => ({ value: v.id, label: v.name }))}
+                placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
+                searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
+              />
             </div>
             <div>
               <label className="label">หลักฐานการรับเงิน</label>
@@ -556,6 +588,15 @@ function ProcurementModal({
               <label className="label">ลงวันที่ (หลักฐาน)</label>
               <ThaiDatePicker name="receipt_date" defaultValue={request?.receipt_date ?? null} />
             </div>
+            <MoreReceiptsEditor
+              vendorSeq={1}
+              vendorName={vendorLabel(primaryVendorId)}
+              rows={moreReceipts}
+              setRows={setMoreReceipts}
+              firstAmount={primaryReceiptAmount}
+              setFirstAmount={setPrimaryReceiptAmount}
+              vendorTotal={vendorItemsTotal(items, 1)}
+            />
             <div>
               <label className="label">วันที่ได้รับมอบพัสดุ</label>
               <ThaiDatePicker name="delivered_date" defaultValue={request?.delivered_date ?? null} />
@@ -565,7 +606,7 @@ function ProcurementModal({
                 <span className="text-sm font-semibold text-navy-800">ซื้อจากหลายร้านค้าในครั้งเดียว</span>
                 <button
                   type="button"
-                  onClick={() => setExtraVendors((rows) => [...rows, { key: `n${Date.now()}`, vendorId: "", receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null }])}
+                  onClick={() => setExtraVendors((rows) => [...rows, { key: `n${Date.now()}`, vendorId: "", receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null, amount: "" }])}
                   className="btn-secondary btn-sm"
                 >
                   + เพิ่มร้านค้า
@@ -578,24 +619,29 @@ function ProcurementModal({
                 <div key={x.key} className="grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-2">
                   <div className="flex items-center justify-between sm:col-span-2">
                     <span className="text-sm font-medium text-slate-700">ร้านค้าที่ {idx + 2}</span>
-                    <button type="button" onClick={() => setExtraVendors((rows) => rows.filter((r) => r.key !== x.key))} className="btn-danger btn-sm">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const seq = idx + 2;
+                        setExtraVendors((rows) => rows.filter((r) => r.key !== x.key));
+                        // ร้านถัดไปเลื่อนลำดับขึ้น — ใบเสร็จ/รายการของร้านที่ลบย้ายกลับไปร้านที่ 1
+                        setMoreReceipts((rows) => rows.filter((m) => m.vendorSeq !== seq).map((m) => (m.vendorSeq > seq ? { ...m, vendorSeq: m.vendorSeq - 1 } : m)));
+                        setItems((rows) => rows.map((it) => { const n = Number(it.vendorSeq || 1); return n === seq ? { ...it, vendorSeq: "1" } : n > seq ? { ...it, vendorSeq: String(n - 1) } : it; }));
+                      }}
+                      className="btn-danger btn-sm"
+                    >
                       ลบร้านนี้
                     </button>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="label">ร้านค้า / ผู้ขาย</label>
-                    <select
+                    <SearchableSelect
                       value={x.vendorId}
-                      onChange={(e) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, vendorId: e.target.value } : r)))}
-                      className="input w-full"
-                    >
-                      <option value="">-- เลือกจากรายชื่อร้านค้า/ผู้ขาย --</option>
-                      {lookups.vendors.map((v) => (
-                        <option key={v.id} value={v.id} disabled={v.id !== x.vendorId && (v.id === primaryVendorId || extraVendors.some((r) => r.vendorId === v.id))}>
-                          {v.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, vendorId: v } : r)))}
+                      options={lookups.vendors.map((v) => ({ value: v.id, label: v.name, disabled: v.id !== x.vendorId && (v.id === primaryVendorId || extraVendors.some((r) => r.vendorId === v.id)) }))}
+                      placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
+                      searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
+                    />
                   </div>
                   <div>
                     <label className="label">หลักฐานการรับเงิน</label>
@@ -623,6 +669,15 @@ function ProcurementModal({
                     <label className="label">เลขที่</label>
                     <input value={x.receiptNo} onChange={(e) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, receiptNo: e.target.value } : r)))} className="input w-full" />
                   </div>
+                  <MoreReceiptsEditor
+                    vendorSeq={idx + 2}
+                    vendorName={vendorLabel(x.vendorId)}
+                    rows={moreReceipts}
+                    setRows={setMoreReceipts}
+                    firstAmount={x.amount}
+                    setFirstAmount={(v) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, amount: v } : r)))}
+                    vendorTotal={vendorItemsTotal(items, idx + 2)}
+                  />
                 </div>
               ))}
               {extraVendors.length > 0 && (
@@ -806,7 +861,98 @@ function ProcurementModal({
   );
 }
 
-type ExtraVendorRow = { key: string; vendorId: string; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null };
+type ExtraVendorRow = { key: string; vendorId: string; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string };
+type MoreReceiptRow = { key: string; vendorSeq: number; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string };
+
+function vendorItemsTotal(items: ItemRow[], seq: number) {
+  return items.filter((r) => r.name.trim() && Number(r.vendorSeq || 1) === seq).reduce((s, r) => s + (parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0), 0);
+}
+
+/** ใบเสร็จเพิ่มเติมของร้านหนึ่ง (ร้านเดียวออกหลายใบ) — ใบแรกกรอกในช่องปกติของร้าน ใบที่ 2 ขึ้นไปกรอกที่นี่ */
+function MoreReceiptsEditor({
+  vendorSeq,
+  vendorName,
+  rows,
+  setRows,
+  firstAmount,
+  setFirstAmount,
+  vendorTotal,
+}: {
+  vendorSeq: number;
+  vendorName: string;
+  rows: MoreReceiptRow[];
+  setRows: React.Dispatch<React.SetStateAction<MoreReceiptRow[]>>;
+  firstAmount: string;
+  setFirstAmount: (v: string) => void;
+  vendorTotal: number;
+}) {
+  const mine = rows.filter((r) => r.vendorSeq === vendorSeq);
+  const sum = (Number(firstAmount) || 0) + mine.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const patch = (key: string, p: Partial<MoreReceiptRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  return (
+    <div className="space-y-2 rounded-md border border-dashed border-slate-300 bg-white p-3 sm:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium text-slate-700">ร้านนี้ออกใบเสร็จหลายใบ?{vendorName ? ` (${vendorName})` : ""}</span>
+        <button
+          type="button"
+          onClick={() => setRows((rs) => [...rs, { key: `m${Date.now()}${rs.length}`, vendorSeq, receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null, amount: "" }])}
+          className="btn-secondary btn-sm"
+        >
+          + เพิ่มใบเสร็จของร้านนี้
+        </button>
+      </div>
+      {mine.length > 0 && (
+        <>
+          <div>
+            <label className="label">จำนวนเงินของใบเสร็จใบที่ 1 (บาท)</label>
+            <input type="number" min="0" step="0.01" value={firstAmount} onChange={(e) => setFirstAmount(e.target.value)} className="input w-full sm:w-56" />
+          </div>
+          {mine.map((m, i) => (
+            <div key={m.key} className="grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-2">
+              <div className="flex items-center justify-between sm:col-span-2">
+                <span className="text-sm font-medium text-slate-700">ใบเสร็จใบที่ {i + 2}</span>
+                <button type="button" onClick={() => setRows((rs) => rs.filter((r) => r.key !== m.key))} className="btn-danger btn-sm">
+                  ลบใบนี้
+                </button>
+              </div>
+              <div>
+                <label className="label">หลักฐานการรับเงิน</label>
+                <select value={m.receiptType} onChange={(e) => patch(m.key, { receiptType: e.target.value })} className="input w-full">
+                  {[...new Set([m.receiptType, ...RECEIPT_TYPES])].map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">ลงวันที่ (หลักฐาน)</label>
+                <ThaiDatePicker value={m.receiptDate} onChange={(iso) => patch(m.key, { receiptDate: iso })} />
+              </div>
+              <div>
+                <label className="label">เล่มที่</label>
+                <input value={m.receiptBook} onChange={(e) => patch(m.key, { receiptBook: e.target.value })} className="input w-full" />
+              </div>
+              <div>
+                <label className="label">เลขที่</label>
+                <input value={m.receiptNo} onChange={(e) => patch(m.key, { receiptNo: e.target.value })} className="input w-full" />
+              </div>
+              <div>
+                <label className="label">จำนวนเงิน (บาท)</label>
+                <input type="number" min="0" step="0.01" value={m.amount} onChange={(e) => patch(m.key, { amount: e.target.value })} className="input w-full" />
+              </div>
+            </div>
+          ))}
+          <p className={`text-xs ${Math.abs(sum - vendorTotal) < 0.005 ? "text-emerald-700" : "text-amber-700"}`}>
+            รวมทุกใบเสร็จของร้านนี้ {formatBaht(sum)} บาท · ยอดรายการของร้านนี้ (ก่อนส่วนลด/ภาษีรวม) {formatBaht(vendorTotal)} บาท
+            {Math.abs(sum - vendorTotal) < 0.005 ? " — ตรงกัน" : " — ยังไม่ตรงกัน ตรวจสอบอีกครั้ง"}
+          </p>
+        </>
+      )}
+      {mine.length === 0 && <p className="text-xs text-slate-500">ถ้าร้านนี้ออกใบเสร็จหลายใบ กดปุ่มด้านบน — ใบติดใบเสร็จรับเงินในชุดเอกสารจะพิมพ์ครบทุกใบ ใบละหน้า</p>}
+    </div>
+  );
+}
 
 const PAGE_SIZE = 20;
 const W804_LIMIT = 50000;

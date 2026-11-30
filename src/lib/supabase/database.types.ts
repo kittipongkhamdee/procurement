@@ -3012,11 +3012,59 @@ export type Database = {
           },
         ]
       }
+      proc_purchase_receipts: {
+        Row: {
+          amount: number | null
+          created_at: string
+          id: string
+          purchase_request_id: string
+          receipt_book: string | null
+          receipt_date: string | null
+          receipt_no: string | null
+          receipt_type: string | null
+          seq: number
+          vendor_seq: number
+        }
+        Insert: {
+          amount?: number | null
+          created_at?: string
+          id?: string
+          purchase_request_id: string
+          receipt_book?: string | null
+          receipt_date?: string | null
+          receipt_no?: string | null
+          receipt_type?: string | null
+          seq?: number
+          vendor_seq?: number
+        }
+        Update: {
+          amount?: number | null
+          created_at?: string
+          id?: string
+          purchase_request_id?: string
+          receipt_book?: string | null
+          receipt_date?: string | null
+          receipt_no?: string | null
+          receipt_type?: string | null
+          seq?: number
+          vendor_seq?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proc_purchase_receipts_purchase_request_id_fkey"
+            columns: ["purchase_request_id"]
+            isOneToOne: false
+            referencedRelation: "proc_purchase_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       proc_purchase_vendors: {
         Row: {
           created_at: string
           id: string
           purchase_request_id: string
+          receipt_amount: number | null
           receipt_book: string | null
           receipt_date: string | null
           receipt_no: string | null
@@ -3028,6 +3076,7 @@ export type Database = {
           created_at?: string
           id?: string
           purchase_request_id: string
+          receipt_amount?: number | null
           receipt_book?: string | null
           receipt_date?: string | null
           receipt_no?: string | null
@@ -3039,6 +3088,7 @@ export type Database = {
           created_at?: string
           id?: string
           purchase_request_id?: string
+          receipt_amount?: number | null
           receipt_book?: string | null
           receipt_date?: string | null
           receipt_no?: string | null
@@ -3293,6 +3343,7 @@ export type Database = {
           doc_no: string
           egp_no: string | null
           method: string
+          receipt_amount: number | null
           receipt_book: string | null
           receipt_no: string | null
           receipt_date: string | null
@@ -3336,6 +3387,7 @@ export type Database = {
           doc_no: string
           egp_no?: string | null
           method?: string
+          receipt_amount?: number | null
           receipt_book?: string | null
           receipt_no?: string | null
           receipt_date?: string | null
@@ -3379,6 +3431,7 @@ export type Database = {
           doc_no?: string
           egp_no?: string | null
           method?: string
+          receipt_amount?: number | null
           receipt_book?: string | null
           receipt_no?: string | null
           receipt_date?: string | null

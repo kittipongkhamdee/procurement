@@ -14,7 +14,9 @@ import { computeTotals, parseVatType } from "@/lib/vat";
 
 type Result = { error?: string; id?: string; docNo?: string | null };
 type ItemInput = { name: string; qty: string; unit: string; unitPrice: string; itemClass?: string; vendorSeq?: string };
-type ExtraVendorInput = { vendorId: string; receiptType?: string; receiptBook?: string; receiptNo?: string; receiptDate?: string };
+type ExtraVendorInput = { vendorId: string; receiptType?: string; receiptBook?: string; receiptNo?: string; receiptDate?: string; amount?: string };
+// ใบเสร็จเพิ่มเติม (ใบที่ 2 ขึ้นไป) ของร้านหนึ่ง — ร้านเดียวออกได้หลายใบ
+type MoreReceiptInput = { vendorSeq: number; receiptType?: string; receiptBook?: string; receiptNo?: string; receiptDate?: string; amount?: string };
 
 const NO_PERMISSION = "ไม่มีสิทธิ์ดำเนินการ หรือไม่พบข้อมูล";
 
@@ -58,6 +60,21 @@ function parse(formData: FormData) {
   if (extras.length > 0) {
     for (let v = 1; v <= vendorCount; v++) {
       if (!items.some((i) => i.vendorSeq === String(v))) return { error: `ร้านค้าที่ ${v} ยังไม่มีรายการที่ซื้อ — กำหนดร้านของแต่ละรายการ หรือลบร้านที่ไม่ได้ใช้ออก` };
+    }
+  }
+  let moreReceipts: MoreReceiptInput[] = [];
+  try {
+    moreReceipts = (JSON.parse(str("more_receipts_json") || "[]") as MoreReceiptInput[]).filter((x) => x && typeof x === "object");
+  } catch {
+    return { error: "ข้อมูลใบเสร็จเพิ่มเติมไม่ถูกต้อง" };
+  }
+  if (str("method") !== "w804") moreReceipts = [];
+  moreReceipts = moreReceipts.map((m) => ({ ...m, vendorSeq: Math.round(Number(m.vendorSeq) || 1) })).filter((m) => m.vendorSeq >= 1 && m.vendorSeq <= vendorCount);
+  // ร้านที่มีหลายใบ ต้องมีจำนวนเงินครบทุกใบ (รวมใบแรก)
+  const firstAmounts = [Number(str("receipt_amount")) || 0, ...extras.map((x) => Number(x.amount) || 0)];
+  for (const seq of new Set(moreReceipts.map((m) => m.vendorSeq))) {
+    if (!(firstAmounts[seq - 1] > 0) || moreReceipts.some((m) => m.vendorSeq === seq && !(Number(m.amount) > 0))) {
+      return { error: `ร้านค้าที่ ${seq} มีหลายใบเสร็จ — กรุณากรอกจำนวนเงินของทุกใบเสร็จ` };
     }
   }
   const subtotal = items.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.unitPrice) || 0), 0);
@@ -124,6 +141,7 @@ function parse(formData: FormData) {
       receipt_book: str("receipt_book") || null,
       receipt_no: str("receipt_no") || null,
       receipt_date: str("receipt_date") || null,
+      receipt_amount: moreReceipts.some((m) => m.vendorSeq === 1) ? Number(str("receipt_amount")) || null : null,
       funding: str("funding") === "loan" ? "loan" : str("funding") === "advance" ? "advance" : null,
       // เลขที่/วันที่สัญญายืม ใช้เฉพาะกรณีเงินยืม
       loan_contract_no: str("funding") === "loan" ? str("loan_contract_no") || null : null,
@@ -135,6 +153,7 @@ function parse(formData: FormData) {
     },
     items,
     extras,
+    moreReceipts,
   };
 }
 
@@ -170,7 +189,33 @@ async function replaceExtraVendors(supabase: Awaited<ReturnType<typeof createCli
       receipt_book: x.receiptBook?.trim() || null,
       receipt_no: x.receiptNo?.trim() || null,
       receipt_date: x.receiptDate?.trim() || null,
+      receipt_amount: Number(x.amount) > 0 ? Number(x.amount) : null,
     })),
+  );
+  return error?.message ?? null;
+}
+
+/** ใบเสร็จเพิ่มเติมของแต่ละร้าน (ใบที่ 2 ขึ้นไป) — แทนที่ทั้งชุด */
+async function replaceMoreReceipts(supabase: Awaited<ReturnType<typeof createClient>>, requestId: string, rows: MoreReceiptInput[]) {
+  const { error: delError } = await supabase.from("proc_purchase_receipts").delete().eq("purchase_request_id", requestId);
+  if (delError) return delError.message;
+  if (rows.length === 0) return null;
+  const counter = new Map<number, number>();
+  const { error } = await supabase.from("proc_purchase_receipts").insert(
+    rows.map((m) => {
+      const seq = (counter.get(m.vendorSeq) ?? 1) + 1;
+      counter.set(m.vendorSeq, seq);
+      return {
+        purchase_request_id: requestId,
+        vendor_seq: m.vendorSeq,
+        seq,
+        receipt_type: m.receiptType?.trim() || null,
+        receipt_book: m.receiptBook?.trim() || null,
+        receipt_no: m.receiptNo?.trim() || null,
+        receipt_date: m.receiptDate?.trim() || null,
+        amount: Number(m.amount) > 0 ? Number(m.amount) : null,
+      };
+    }),
   );
   return error?.message ?? null;
 }
@@ -216,6 +261,8 @@ export async function createProcurement(formData: FormData): Promise<Result> {
   if (itemError) return { error: `บันทึกแล้ว แต่บันทึกรายการไม่สำเร็จ: ${itemError}` };
   const vendorError = await replaceExtraVendors(supabase, data.id, parsed.extras);
   if (vendorError) return { error: `บันทึกแล้ว แต่บันทึกร้านค้าเพิ่มเติมไม่สำเร็จ: ${vendorError}` };
+  const receiptError = await replaceMoreReceipts(supabase, data.id, parsed.moreReceipts);
+  if (receiptError) return { error: `บันทึกแล้ว แต่บันทึกใบเสร็จเพิ่มเติมไม่สำเร็จ: ${receiptError}` };
   await rememberPosition(supabase, parsed.fields.inspector_name, parsed.fields.inspector_position);
   return { ...done(data.id), docNo };
 }
@@ -242,6 +289,8 @@ export async function updateProcurement(id: string, formData: FormData): Promise
   if (itemError) return { error: `บันทึกแล้ว แต่บันทึกรายการไม่สำเร็จ: ${itemError}` };
   const vendorError = await replaceExtraVendors(supabase, id, parsed.extras);
   if (vendorError) return { error: `บันทึกแล้ว แต่บันทึกร้านค้าเพิ่มเติมไม่สำเร็จ: ${vendorError}` };
+  const receiptError = await replaceMoreReceipts(supabase, id, parsed.moreReceipts);
+  if (receiptError) return { error: `บันทึกแล้ว แต่บันทึกใบเสร็จเพิ่มเติมไม่สำเร็จ: ${receiptError}` };
   await rememberPosition(supabase, parsed.fields.inspector_name, parsed.fields.inspector_position);
   return done();
 }

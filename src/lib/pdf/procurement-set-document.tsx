@@ -84,7 +84,9 @@ export type ProcurementSetData = {
   } | null;
   items: { name: string | null; qty: number | null; unit: string | null; unit_price: number | null; total: number | null; item_class?: string | null; /** ว 804 หลายร้านค้า: 1 = ร้านค้าหลัก */ vendor_seq?: number | null }[];
   /** ว 804 ซื้อหลายร้านค้า: ร้านที่ 2 เป็นต้นไป พร้อมหลักฐานการรับเงินของแต่ละร้าน */
-  extra_vendors?: { seq: number; vendor: ProcurementSetData["vendor"]; receipt_type: string | null; receipt_book: string | null; receipt_no: string | null; receipt_date: string | null }[];
+  extra_vendors?: { seq: number; vendor: ProcurementSetData["vendor"]; receipt_type: string | null; receipt_book: string | null; receipt_no: string | null; receipt_date: string | null; receipt_amount?: number | null }[];
+  /** ใบเสร็จเพิ่มเติม (ใบที่ 2 ขึ้นไป) ของแต่ละร้าน — ร้านเดียวออกหลายใบ; ใบแรกอยู่ที่ฟิลด์ receipt_* ของร้านนั้น */
+  more_receipts?: { vendor_seq: number; seq: number; type: string | null; book: string | null; no: string | null; date: string | null; amount: number | null }[];
   /** เลขที่ใบเบิกที่บันทึกไว้ในบัญชีวัสดุ (ยังไม่บันทึก = เว้นว่างให้เขียน) */
   requisition_doc_no?: string | null;
   /** ออกใบเบิกในบัญชีวัสดุแล้ว — ยังไม่ออก = ไม่พิมพ์แผ่นใบเบิกพัสดุ */
@@ -102,6 +104,7 @@ export type ProcurementSetData = {
   receipt_book: string | null;
   receipt_no: string | null;
   receipt_date: string | null;
+  receipt_amount?: number | null;
   funding: "loan" | "advance" | null;
   loan_contract_no: string | null;
   loan_date: string | null;
@@ -336,19 +339,27 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
   const head = d.procurement_head;
   const itemRows = d.items.map((it, i) => ({ ...it, seq: i + 1 }));
   // ว 804 ซื้อหลายร้านค้า — แยกรายการ/จำนวนเงินตามร้าน (ร้านเดียว = พิมพ์แบบเดิม)
+  type Rcpt = { type: string | null; book: string | null; no: string | null; date: string | null; amount: number | null };
   const multiVendor = d.method === "w804" && (d.extra_vendors?.length ?? 0) > 0;
   const vendorGroups = multiVendor
     ? [
-        { seq: 1, vendor: d.vendor, receipt: { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date } },
-        ...(d.extra_vendors ?? []).map((e) => ({ seq: e.seq, vendor: e.vendor, receipt: { type: e.receipt_type, book: e.receipt_book, no: e.receipt_no, date: e.receipt_date } })),
+        { seq: 1, vendor: d.vendor, receipt: { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date, amount: d.receipt_amount ?? null } as Rcpt },
+        ...(d.extra_vendors ?? []).map((e) => ({ seq: e.seq, vendor: e.vendor, receipt: { type: e.receipt_type, book: e.receipt_book, no: e.receipt_no, date: e.receipt_date, amount: e.receipt_amount ?? null } as Rcpt })),
       ].map((g) => {
         const rows = itemRows.filter((it) => (it.vendor_seq ?? 1) === g.seq);
         const sum = rows.reduce((acc, it) => acc + (it.total ?? (it.qty ?? 0) * (it.unit_price ?? 0)), 0);
         return { ...g, rows, sum };
       })
     : [];
-  const receiptPhrase = (r: { type: string | null; book: string | null; no: string | null; date: string | null }) =>
+  const receiptPhrase = (r: { type: string | null; book: string | null; no: string | null; date: string | null; amount?: number | null }) =>
     `${r.type?.trim() || "ใบเสร็จรับเงิน"} เล่มที่ ${r.book ?? "......"} เลขที่ ${r.no ?? "......"} ลงวันที่ ${r.date ? formatThaiDate(r.date) : "......"}`;
+  // ใบเสร็จทั้งหมดของร้านที่ seq (ใบแรก + ใบเพิ่มเติม) เรียงตามลำดับ
+  const receiptsOf = (seq: number, first: Rcpt): Rcpt[] => [
+    first,
+    ...(d.more_receipts ?? []).filter((m) => m.vendor_seq === seq).sort((a, b) => a.seq - b.seq).map((m) => ({ type: m.type, book: m.book, no: m.no, date: m.date, amount: m.amount })),
+  ];
+  const receiptsPhrase = (list: Rcpt[]) => list.map((r) => receiptPhrase(r)).join(" และ ");
+  const firstOfVendor1: Rcpt = { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date, amount: d.receipt_amount ?? null };
   const L = PAGE_W / 2 - PAD_LEFT;
   // ผู้ลงนามสั่งซื้อ/สั่งจ้าง เลือกได้ระหว่างหัวหน้าเจ้าหน้าที่ (ค่าเริ่มต้น) กับผู้อำนวยการโรงเรียน
   const orderer =
@@ -939,8 +950,8 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
                   : "เงินสดสำรองจ่าย"
               } ชำระให้ผู้ขายเรียบร้อยแล้ว ตามหลักฐานการรับเงิน ${
                 multiVendor
-                  ? vendorGroups.map((g) => `ร้านค้าที่ ${g.seq} ${receiptPhrase(g.receipt)}`).join(" / ")
-                  : receiptPhrase({ type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date })
+                  ? vendorGroups.map((g) => `ร้านค้าที่ ${g.seq} ${receiptsPhrase(receiptsOf(g.seq, g.receipt))}`).join(" / ")
+                  : receiptsPhrase(receiptsOf(1, firstOfVendor1))
               } และได้รับมอบพัสดุไว้ครบถ้วนเรียบร้อยแล้ว เมื่อวันที่ ${d.delivered_date ? formatThaiDate(d.delivered_date) : "......"}`}
             />
             <Sign role="ผู้ตรวจรับพัสดุ (ผู้ได้รับมอบหมาย)" name={d.inspector_name} style={{ marginLeft: L - 50, marginTop: 4 }} />
@@ -961,16 +972,24 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
       )}
 
       {show("w804_receipt") &&
-        (multiVendor ? vendorGroups : [null]).map((g, gi) => {
-          const rType = (g ? g.receipt.type : d.receipt_type)?.trim() || "ใบเสร็จรับเงิน";
-          const rBook = g ? g.receipt.book : d.receipt_book;
-          const rNo = g ? g.receipt.no : d.receipt_no;
-          const rDate = g ? g.receipt.date : d.receipt_date;
-          const payAmount = g ? formatBaht(g.sum) : amount;
-          const payText = g ? thaiBahtText(g.sum) : amountText;
+        (multiVendor ? vendorGroups : [null])
+          .flatMap((g) => {
+            const list = receiptsOf(g ? g.seq : 1, g ? g.receipt : firstOfVendor1);
+            return list.map((r, ri) => ({ g, r, ri, n: list.length }));
+          })
+          .map(({ g, r, ri, n }, gi) => {
+          const rType = r.type?.trim() || "ใบเสร็จรับเงิน";
+          const rBook = r.book;
+          const rNo = r.no;
+          const rDate = r.date;
+          // ร้านที่มีหลายใบ: ใช้ยอดของใบนั้น; ใบเดียว: ยอดของร้าน (หรือยอดสุทธิทั้งรายงานถ้าร้านเดียว)
+          const useOwn = n > 1 && r.amount != null;
+          const payAmount = useOwn ? formatBaht(r.amount as number) : g ? formatBaht(g.sum) : amount;
+          const payText = useOwn ? thaiBahtText(r.amount as number) : g ? thaiBahtText(g.sum) : amountText;
+          const suffix = `${g ? ` (ร้านค้าที่ ${g.seq})` : ""}${n > 1 ? ` (ใบที่ ${ri + 1} จาก ${n})` : ""}`;
           return (
             <Page key={`w804-receipt-${gi}`} size="A4" style={[styles.page, { paddingTop: 2 * CM }]}>
-              <Text style={[styles.title, { marginBottom: 10 }]}>{t(`ใบติด${rType}${g ? ` (ร้านค้าที่ ${g.seq})` : ""}`)}</Text>
+              <Text style={[styles.title, { marginBottom: 10 }]}>{t(`ใบติด${rType}${suffix}`)}</Text>
               <View style={{ height: 300, borderWidth: B, borderStyle: "dashed", alignItems: "center", justifyContent: "center", marginBottom: 14 }}>
                 <Text style={{ color: "#94a3b8" }}>{t(`ติด${rType}`)}</Text>
               </View>
