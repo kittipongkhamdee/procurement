@@ -367,6 +367,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
     if (new Set(dates).size === 1) return `เมื่อวันที่ ${fmt(dates[0])}`;
     return vendorGroups.map((g, i) => `ร้านค้าที่ ${g.seq} เมื่อวันที่ ${fmt(dates[i])}`).join(" / ");
   })();
+  const isLoan = d.funding === "loan";
   const receiptsPhrase = (list: Rcpt[]) => list.map((r) => receiptPhrase(r)).join(" และ ");
   const firstOfVendor1: Rcpt = { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date, amount: d.receipt_amount ?? null };
   const L = PAGE_W / 2 - PAD_LEFT;
@@ -1008,9 +1009,13 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
               />
               <Para
                 keep={keep}
-                text={`ข้าพเจ้าได้ทดรองจ่ายไปก่อนแล้ว เป็นจำนวนเงิน ${payAmount} บาท ${payText} และได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว ข้าพเจ้าขอเบิกเงินจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`}
+                text={
+                  isLoan
+                    ? `ข้าพเจ้าได้ชำระเงินให้แก่ผู้ขายแล้วด้วยเงินยืมตามสัญญายืมเงิน เลขที่ ${d.loan_contract_no ?? "......"} ลงวันที่ ${d.loan_date ? formatThaiDate(d.loan_date) : "......"} เป็นจำนวนเงิน ${payAmount} บาท ${payText} และได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว ข้าพเจ้าขอส่งใช้เงินยืมจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
+                    : `ข้าพเจ้าได้ทดรองจ่ายไปก่อนแล้ว เป็นจำนวนเงิน ${payAmount} บาท ${payText} และได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว ข้าพเจ้าขอเบิกเงินจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
+                }
               />
-              <Sign role="ผู้ขอเบิก" name={d.inspector_name} extra={[`ตำแหน่ง ${d.inspector_position ?? "......................"}`]} style={{ marginLeft: L, marginTop: 20 }} />
+              <Sign role={isLoan ? "ผู้ส่งใช้เงินยืม" : "ผู้ขอเบิก"} name={d.inspector_name} extra={[`ตำแหน่ง ${d.inspector_position ?? "......................"}`]} style={{ marginLeft: L, marginTop: 20 }} />
             </Page>
           );
         })}
