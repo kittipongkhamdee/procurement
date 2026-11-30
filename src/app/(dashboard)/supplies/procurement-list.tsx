@@ -16,7 +16,7 @@ import { approvalUsage } from "@/lib/approval-budget";
 import { useAuth } from "@/lib/AuthContext";
 import { formatThaiDate } from "@/lib/thai";
 import { DOC_NUMBER_KINDS, docNumberKind, docNumberTemplate, nextDocNumber } from "@/lib/doc-numbers";
-import { confirmDelete, errorMessage, toastError, toastSuccess } from "@/lib/swal";
+import { confirmDelete, confirmWarning, errorMessage, toastError, toastSuccess } from "@/lib/swal";
 import { PageLoadingSkeleton } from "@/components/loading-skeleton";
 import { Modal, type ModalHandle } from "@/components/modal";
 import { ThaiDatePicker } from "@/components/thai-date-picker";
@@ -178,15 +178,16 @@ function ProcurementModal({
       await toastError("บันทึกขออนุมัตินี้ไม่มีรายการวัสดุ");
       return;
     }
-    setItems(
-      rows.map((r) => ({
-        name: r.name ?? "",
-        qty: r.qty != null ? String(r.qty) : "",
-        unit: r.unit ?? "",
-        unitPrice: r.unit_price != null ? String(r.unit_price) : "",
-        note: r.note ?? "",
-      })),
-    );
+    const pulled = rows.map((r) => ({
+      name: r.name ?? "",
+      qty: r.qty != null ? String(r.qty) : "",
+      unit: r.unit ?? "",
+      unitPrice: r.unit_price != null ? String(r.unit_price) : "",
+      note: r.note ?? "",
+      vendorSeq: "1",
+    }));
+    // ว 804 หลายร้าน: ดึงเข้าร้านที่ 1 เท่านั้น รายการของร้านอื่นไม่ถูกแตะ
+    setItems((prev) => (w804 ? [...pulled, ...prev.filter((r) => Number(r.vendorSeq || 1) > 1)] : pulled));
     setItemsLoaded(true);
     await toastSuccess(`ดึงรายการวัสดุ ${rows.length} รายการแล้ว`);
   }
@@ -250,7 +251,7 @@ function ProcurementModal({
     if (!request || !w804) return;
     const { data } = await createClient()
       .from("proc_purchase_vendors")
-      .select("seq, vendor_id, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount")
+      .select("seq, vendor_id, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, delivered_date")
       .eq("purchase_request_id", request.id)
       .order("seq");
     const { data: more } = await createClient()
@@ -279,6 +280,7 @@ function ProcurementModal({
         receiptNo: r.receipt_no ?? "",
         receiptDate: r.receipt_date ?? null,
         amount: r.receipt_amount != null ? String(r.receipt_amount) : "",
+        deliveredDate: r.delivered_date ?? null,
       })),
     );
   }
@@ -326,7 +328,7 @@ function ProcurementModal({
     }
     formData.set("receipt_amount", receiptsOfSeq.some((m) => m.vendorSeq === 1) ? primaryReceiptAmount : "");
     formData.set("more_receipts_json", JSON.stringify(receiptsOfSeq.map((m) => ({ vendorSeq: m.vendorSeq, receiptType: m.receiptType, receiptBook: m.receiptBook, receiptNo: m.receiptNo, receiptDate: m.receiptDate ?? "", amount: m.amount }))));
-    formData.set("extra_vendors_json", JSON.stringify(w804 ? extraVendors.map((x, i) => ({ vendorId: x.vendorId, receiptType: x.receiptType, receiptBook: x.receiptBook, receiptNo: x.receiptNo, receiptDate: x.receiptDate ?? "", amount: receiptsOfSeq.some((m) => m.vendorSeq === i + 2) ? x.amount : "" })) : []));
+    formData.set("extra_vendors_json", JSON.stringify(w804 ? extraVendors.map((x, i) => ({ vendorId: x.vendorId, receiptType: x.receiptType, receiptBook: x.receiptBook, receiptNo: x.receiptNo, receiptDate: x.receiptDate ?? "", deliveredDate: x.deliveredDate ?? "", amount: receiptsOfSeq.some((m) => m.vendorSeq === i + 2) ? x.amount : "" })) : []));
     const equipmentNames = filled.filter((r) => effectiveItemClass(r, type === "จ้าง") === "equipment").map((r) => r.name.trim());
     const materialNames = filled.filter((r) => effectiveItemClass(r, type === "จ้าง") === "material").map((r) => r.name.trim());
     setSaving(true);
@@ -494,6 +496,7 @@ function ProcurementModal({
           </div>
         </fieldset>
 
+        {!w804 && (
         <fieldset>
           <legend className="mb-2 text-sm font-semibold text-navy-800">รายการ</legend>
           {type === "ซื้อ" && approvalId && (
@@ -518,6 +521,169 @@ function ProcurementModal({
             ประเภท: ครุภัณฑ์ = คงทนถาวร อายุใช้งานยืนนาน, วัสดุ = สิ้นเปลือง/อายุใช้งานไม่ยืนนาน (ตามหลักการจำแนกประเภทรายจ่าย) — ระบบเสนอให้ (ราคาต่อหน่วยตั้งแต่ 10,000 บาทเสนอเป็นครุภัณฑ์ไว้ก่อน ตามเกณฑ์บันทึกสินทรัพย์ของกรมบัญชีกลาง) เปลี่ยนได้ — วัสดุเข้าบัญชีวัสดุ / ครุภัณฑ์เข้าทะเบียนคุมทรัพย์สิน / ไม่เข้าคลัง (งานจ้าง บริการ)
           </p>
         </fieldset>
+        )}
+
+        {w804 && (
+          <fieldset className="space-y-3">
+            <legend className="mb-2 text-sm font-semibold text-navy-800">ร้านค้า · ใบเสร็จ · รายการที่ซื้อ</legend>
+            <p className="text-xs text-slate-500">
+              เลือกร้านค้า กรอกหลักฐานการรับเงิน แล้วกรอกรายการที่ซื้อจากร้านนั้นในการ์ดเดียวกัน ถ้าซื้อจากหลายร้านกดปุ่ม &ldquo;+ เพิ่มร้านค้า&rdquo; — ยอดรวมทุกร้านต้องไม่เกิน 50,000 บาท รายงานสรุปผลจะแยกรายการ/จำนวนเงินตามร้าน
+            </p>
+            {Array.from({ length: extraVendors.length + 1 }, (_, i) => i + 1).map((seq) => {
+              const x = seq > 1 ? extraVendors[seq - 2] : null;
+              const vendorId = x ? x.vendorId : primaryVendorId;
+              const groupRows = items.filter((r) => Number(r.vendorSeq || 1) === seq);
+              const shown = groupRows.length > 0 ? groupRows : [{ ...EMPTY_ITEM_ROW, vendorSeq: String(seq) }];
+              const patchX = (p: Partial<ExtraVendorRow>) => x && setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, ...p } : r)));
+              return (
+                <div key={x ? x.key : "primary"} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-300 bg-slate-50/60 p-3 sm:grid-cols-2">
+                  <div className="flex items-center justify-between sm:col-span-2">
+                    <span className="text-sm font-semibold text-navy-800">{extraVendors.length > 0 ? `ร้านค้าที่ ${seq}` : "ร้านค้า / ผู้ขาย"}</span>
+                    {x && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const hasData = groupRows.some((r) => r.name.trim()) || moreReceipts.some((m) => m.vendorSeq === seq);
+                          if (hasData && !(await confirmWarning({ title: `ลบร้านค้าที่ ${seq}?`, text: "รายการและใบเสร็จของร้านนี้จะถูกลบไปด้วย", confirmButtonText: "ลบร้านนี้" }))) return;
+                          setExtraVendors((rows) => rows.filter((r) => r.key !== x.key));
+                          // ร้านถัดไปเลื่อนลำดับขึ้น รายการ/ใบเสร็จของร้านที่ลบถูกลบด้วย
+                          setMoreReceipts((rows) => rows.filter((m) => m.vendorSeq !== seq).map((m) => (m.vendorSeq > seq ? { ...m, vendorSeq: m.vendorSeq - 1 } : m)));
+                          setItems((rows) => {
+                            const kept = rows.filter((it) => Number(it.vendorSeq || 1) !== seq).map((it) => (Number(it.vendorSeq || 1) > seq ? { ...it, vendorSeq: String(Number(it.vendorSeq) - 1) } : it));
+                            return kept.length > 0 ? kept : [{ ...EMPTY_ITEM_ROW }];
+                          });
+                        }}
+                        className="btn-danger btn-sm"
+                      >
+                        ลบร้านนี้
+                      </button>
+                    )}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="label">ร้านค้า / ผู้ขาย</label>
+                    {x ? (
+                      <SearchableSelect
+                        value={x.vendorId}
+                        onChange={(v) => patchX({ vendorId: v })}
+                        options={lookups.vendors.map((v) => ({ value: v.id, label: v.name, disabled: v.id !== x.vendorId && (v.id === primaryVendorId || extraVendors.some((r) => r.vendorId === v.id)) }))}
+                        placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
+                        searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
+                      />
+                    ) : (
+                      <SearchableSelect
+                        name="vendor_id"
+                        defaultValue={request?.vendor_id ?? ""}
+                        onChange={(v) => {
+                          setPrimaryVendorId(v);
+                          onVendorChange(v);
+                        }}
+                        options={lookups.vendors.map((v) => ({ value: v.id, label: v.name, disabled: v.id !== primaryVendorId && extraVendors.some((r) => r.vendorId === v.id) }))}
+                        placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
+                        searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
+                      />
+                    )}
+                  </div>
+                  <div>
+                    <label className="label">หลักฐานการรับเงิน</label>
+                    {x ? (
+                      <select value={x.receiptType} onChange={(e) => patchX({ receiptType: e.target.value })} className="input w-full">
+                        {[...new Set([x.receiptType, ...RECEIPT_TYPES])].map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <>
+                        <ReceiptTypeSelect defaultValue={request?.receipt_type} />
+                        <p className="mt-1 text-xs text-slate-500">งานจ้างบุคคลทั่วไปที่ไม่มีใบเสร็จ ใช้ใบสำคัญรับเงิน</p>
+                      </>
+                    )}
+                  </div>
+                  <div>
+                    <label className="label">ลงวันที่ (หลักฐาน)</label>
+                    {x ? <ThaiDatePicker value={x.receiptDate} onChange={(iso) => patchX({ receiptDate: iso })} /> : <ThaiDatePicker name="receipt_date" defaultValue={request?.receipt_date ?? null} />}
+                  </div>
+                  <div>
+                    <label className="label">เล่มที่</label>
+                    {x ? <input value={x.receiptBook} onChange={(e) => patchX({ receiptBook: e.target.value })} className="input w-full" /> : <input name="receipt_book" defaultValue={request?.receipt_book ?? ""} className="input w-full" />}
+                  </div>
+                  <div>
+                    <label className="label">เลขที่</label>
+                    {x ? <input value={x.receiptNo} onChange={(e) => patchX({ receiptNo: e.target.value })} className="input w-full" /> : <input name="receipt_no" defaultValue={request?.receipt_no ?? ""} className="input w-full" />}
+                  </div>
+                  <MoreReceiptsEditor
+                    vendorSeq={seq}
+                    vendorName={vendorLabel(vendorId)}
+                    rows={moreReceipts}
+                    setRows={setMoreReceipts}
+                    firstAmount={x ? x.amount : primaryReceiptAmount}
+                    setFirstAmount={(v) => (x ? patchX({ amount: v }) : setPrimaryReceiptAmount(v))}
+                    vendorTotal={vendorItemsTotal(items, seq)}
+                  />
+                  <div className="sm:col-span-2">
+                    <label className="label">วันที่ได้รับมอบพัสดุจากร้านนี้</label>
+                    <div className="sm:w-64">
+                      {x ? <ThaiDatePicker value={x.deliveredDate} onChange={(iso) => patchX({ deliveredDate: iso })} /> : <ThaiDatePicker name="delivered_date" defaultValue={request?.delivered_date ?? null} />}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <p className="mb-1 text-sm font-medium text-slate-700">รายการที่ซื้อจากร้านนี้</p>
+                    {seq === 1 && type === "ซื้อ" && approvalId && (
+                      <button type="button" onClick={pullApprovalItems} disabled={pulling} className="btn-secondary btn-sm mb-2">
+                        {pulling ? "กำลังดึง..." : "ดึงรายการวัสดุจากบันทึกขออนุมัติ (เข้าร้านที่ 1)"}
+                      </button>
+                    )}
+                    <ItemRowsEditor
+                      rows={shown}
+                      onChange={(next) =>
+                        setItems((prev) => {
+                          const maxSeq = extraVendors.length + 1;
+                          const out: ItemRow[] = [];
+                          for (let v = 1; v <= maxSeq; v++) {
+                            if (v === seq) out.push(...next.map((r) => ({ ...r, vendorSeq: String(v) })));
+                            else out.push(...prev.filter((r) => Number(r.vendorSeq || 1) === v));
+                          }
+                          return out.length > 0 ? out : [{ ...EMPTY_ITEM_ROW }];
+                        })
+                      }
+                      idPrefix={`proc-${type}-${request?.id ?? "new"}-v${seq}`}
+                      nameSuggestions={itemSuggestions?.names}
+                      unitSuggestions={itemSuggestions?.units}
+                      itemDefaults={itemSuggestions?.defaults}
+                      showClass
+                      hire={type === "จ้าง"}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setExtraVendors((rows) => [...rows, { key: `n${Date.now()}`, vendorId: "", receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null, amount: "", deliveredDate: null }])}
+              className="btn-secondary btn-sm"
+            >
+              + เพิ่มร้านค้า
+            </button>
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+              <p className="text-sm font-semibold text-navy-800">ส่วนลดและภาษี (ทั้งรายงาน)</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select value={vatType} onChange={(e) => setVatType(e.target.value as VatType)} className="input py-1 text-sm">
+                  <option value="none">ไม่มีภาษีมูลค่าเพิ่ม</option>
+                  <option value="exclude">ราคายังไม่รวมภาษี (บวก 7%)</option>
+                  <option value="include">ราคารวมภาษีแล้ว (7%)</option>
+                </select>
+                <input type="number" inputMode="decimal" step="0.01" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="ส่วนลด (บาท)" aria-label="ส่วนลด (บาท)" className="input w-36 py-1 text-right" />
+              </div>
+              <p className="text-sm text-slate-700">
+                รวมรายการทุกร้าน {formatBaht(itemRowsTotal(items))} บาท · ยอดสุทธิ <span className="font-semibold tabular-nums">{formatBaht(total)}</span> บาท
+                {total > W804_LIMIT && <span className="ml-2 text-red-600">เกินวงเงิน {formatBaht(W804_LIMIT)} บาท</span>}
+              </p>
+              <input type="hidden" name="vat_type" value={vatType} />
+              <input type="hidden" name="discount" value={parseFloat(discount) || 0} />
+            </div>
+          </fieldset>
+        )}
 
         {w804 ? (
           <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -555,163 +721,6 @@ function ProcurementModal({
             <div className="sm:col-span-2">
               <label className="label">ผู้รับผิดชอบจัดทำคุณลักษณะเฉพาะ</label>
               <input name="spec_author" list={`proc-teachers-w804`} defaultValue={request?.spec_author ?? ""} placeholder="ว่างไว้ = ใช้ชื่อผู้รับผิดชอบจัดซื้อ" className="input w-full" />
-            </div>
-            <p className="text-xs text-slate-500 sm:col-span-2">กรอกส่วนด้านล่างหลังซื้อเสร็จ (ใช้ในรายงานสรุปผลการจัดซื้อและใบติดใบเสร็จรับเงิน)</p>
-            <div className="sm:col-span-2">
-              <label className="label">{extraVendors.length > 0 ? "ร้านค้าที่ 1 (ร้านค้าหลัก)" : "ร้านค้า / ผู้ขาย"}</label>
-              <SearchableSelect
-                name="vendor_id"
-                defaultValue={request?.vendor_id ?? ""}
-                onChange={(v) => {
-                  setPrimaryVendorId(v);
-                  onVendorChange(v);
-                }}
-                options={lookups.vendors.map((v) => ({ value: v.id, label: v.name }))}
-                placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
-                searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
-              />
-            </div>
-            <div>
-              <label className="label">หลักฐานการรับเงิน</label>
-              <ReceiptTypeSelect defaultValue={request?.receipt_type} />
-              <p className="mt-1 text-xs text-slate-500">งานจ้างบุคคลทั่วไปที่ไม่มีใบเสร็จ ใช้ใบสำคัญรับเงิน</p>
-            </div>
-            <div>
-              <label className="label">เล่มที่</label>
-              <input name="receipt_book" defaultValue={request?.receipt_book ?? ""} className="input w-full" />
-            </div>
-            <div>
-              <label className="label">เลขที่</label>
-              <input name="receipt_no" defaultValue={request?.receipt_no ?? ""} className="input w-full" />
-            </div>
-            <div>
-              <label className="label">ลงวันที่ (หลักฐาน)</label>
-              <ThaiDatePicker name="receipt_date" defaultValue={request?.receipt_date ?? null} />
-            </div>
-            <MoreReceiptsEditor
-              vendorSeq={1}
-              vendorName={vendorLabel(primaryVendorId)}
-              rows={moreReceipts}
-              setRows={setMoreReceipts}
-              firstAmount={primaryReceiptAmount}
-              setFirstAmount={setPrimaryReceiptAmount}
-              vendorTotal={vendorItemsTotal(items, 1)}
-            />
-            <div>
-              <label className="label">วันที่ได้รับมอบพัสดุ</label>
-              <ThaiDatePicker name="delivered_date" defaultValue={request?.delivered_date ?? null} />
-            </div>
-            <div className="sm:col-span-2 space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-navy-800">ซื้อจากหลายร้านค้าในครั้งเดียว</span>
-                <button
-                  type="button"
-                  onClick={() => setExtraVendors((rows) => [...rows, { key: `n${Date.now()}`, vendorId: "", receiptType: "ใบเสร็จรับเงิน", receiptBook: "", receiptNo: "", receiptDate: null, amount: "" }])}
-                  className="btn-secondary btn-sm"
-                >
-                  + เพิ่มร้านค้า
-                </button>
-              </div>
-              <p className="text-xs text-slate-500">
-                ยอดรวมทุกร้านต้องไม่เกิน 50,000 บาท — แต่ละร้านมีหลักฐานการรับเงินของตัวเอง (ร้านที่ 1 ใช้ช่องด้านบน) และรายงานสรุปผลจะแยกรายการ/จำนวนเงินตามร้าน
-              </p>
-              {extraVendors.map((x, idx) => (
-                <div key={x.key} className="grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-2">
-                  <div className="flex items-center justify-between sm:col-span-2">
-                    <span className="text-sm font-medium text-slate-700">ร้านค้าที่ {idx + 2}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const seq = idx + 2;
-                        setExtraVendors((rows) => rows.filter((r) => r.key !== x.key));
-                        // ร้านถัดไปเลื่อนลำดับขึ้น — ใบเสร็จ/รายการของร้านที่ลบย้ายกลับไปร้านที่ 1
-                        setMoreReceipts((rows) => rows.filter((m) => m.vendorSeq !== seq).map((m) => (m.vendorSeq > seq ? { ...m, vendorSeq: m.vendorSeq - 1 } : m)));
-                        setItems((rows) => rows.map((it) => { const n = Number(it.vendorSeq || 1); return n === seq ? { ...it, vendorSeq: "1" } : n > seq ? { ...it, vendorSeq: String(n - 1) } : it; }));
-                      }}
-                      className="btn-danger btn-sm"
-                    >
-                      ลบร้านนี้
-                    </button>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="label">ร้านค้า / ผู้ขาย</label>
-                    <SearchableSelect
-                      value={x.vendorId}
-                      onChange={(v) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, vendorId: v } : r)))}
-                      options={lookups.vendors.map((v) => ({ value: v.id, label: v.name, disabled: v.id !== x.vendorId && (v.id === primaryVendorId || extraVendors.some((r) => r.vendorId === v.id)) }))}
-                      placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
-                      searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
-                    />
-                  </div>
-                  <div>
-                    <label className="label">หลักฐานการรับเงิน</label>
-                    <select
-                      value={x.receiptType}
-                      onChange={(e) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, receiptType: e.target.value } : r)))}
-                      className="input w-full"
-                    >
-                      {[...new Set([x.receiptType, ...RECEIPT_TYPES])].map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="label">ลงวันที่ (หลักฐาน)</label>
-                    <ThaiDatePicker value={x.receiptDate} onChange={(iso) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, receiptDate: iso } : r)))} />
-                  </div>
-                  <div>
-                    <label className="label">เล่มที่</label>
-                    <input value={x.receiptBook} onChange={(e) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, receiptBook: e.target.value } : r)))} className="input w-full" />
-                  </div>
-                  <div>
-                    <label className="label">เลขที่</label>
-                    <input value={x.receiptNo} onChange={(e) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, receiptNo: e.target.value } : r)))} className="input w-full" />
-                  </div>
-                  <MoreReceiptsEditor
-                    vendorSeq={idx + 2}
-                    vendorName={vendorLabel(x.vendorId)}
-                    rows={moreReceipts}
-                    setRows={setMoreReceipts}
-                    firstAmount={x.amount}
-                    setFirstAmount={(v) => setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, amount: v } : r)))}
-                    vendorTotal={vendorItemsTotal(items, idx + 2)}
-                  />
-                </div>
-              ))}
-              {extraVendors.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-sm font-semibold text-navy-800">รายการที่ซื้อจากแต่ละร้าน</p>
-                  {items.map((r, i) => (
-                    <div key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_16rem]">
-                      <span className="truncate text-sm text-slate-700">
-                        {i + 1}. {r.name.trim() || "(ยังไม่กรอกชื่อรายการ)"}
-                        <span className="ml-2 tabular-nums text-slate-500">{formatBaht((parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0))}</span>
-                      </span>
-                      <select
-                        value={r.vendorSeq || "1"}
-                        onChange={(e) => setItems((rows) => rows.map((x, k) => (k === i ? { ...x, vendorSeq: e.target.value } : x)))}
-                        className="input w-full text-sm"
-                        aria-label={`ร้านค้าของรายการที่ ${i + 1}`}
-                      >
-                        <option value="1">ร้านที่ 1 {vendorLabel(primaryVendorId) ? `· ${vendorLabel(primaryVendorId)}` : ""}</option>
-                        {extraVendors.map((x, idx) => (
-                          <option key={x.key} value={String(idx + 2)}>
-                            ร้านที่ {idx + 2} {vendorLabel(x.vendorId) ? `· ${vendorLabel(x.vendorId)}` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
-                  <p className="text-xs text-slate-500">
-                    ยอดแยกตามร้าน (ก่อนส่วนลด/ภาษีรวม):{" "}
-                    {[1, ...extraVendors.map((_, idx) => idx + 2)]
-                      .map((n) => `ร้านที่ ${n} ${formatBaht(items.filter((r) => Number(r.vendorSeq || 1) === n).reduce((s, r) => s + (parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0), 0))}`)
-                      .join(" · ")}
-                  </p>
-                </div>
-              )}
             </div>
             <div>
               <label className="label">ชำระเงินโดย</label>
@@ -861,7 +870,7 @@ function ProcurementModal({
   );
 }
 
-type ExtraVendorRow = { key: string; vendorId: string; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string };
+type ExtraVendorRow = { key: string; vendorId: string; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string; deliveredDate: string | null };
 type MoreReceiptRow = { key: string; vendorSeq: number; receiptType: string; receiptBook: string; receiptNo: string; receiptDate: string | null; amount: string };
 
 function vendorItemsTotal(items: ItemRow[], seq: number) {

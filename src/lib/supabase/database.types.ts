@@ -3062,6 +3062,7 @@ export type Database = {
       proc_purchase_vendors: {
         Row: {
           created_at: string
+          delivered_date: string | null
           id: string
           purchase_request_id: string
           receipt_amount: number | null
@@ -3074,6 +3075,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          delivered_date?: string | null
           id?: string
           purchase_request_id: string
           receipt_amount?: number | null
@@ -3086,6 +3088,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          delivered_date?: string | null
           id?: string
           purchase_request_id?: string
           receipt_amount?: number | null

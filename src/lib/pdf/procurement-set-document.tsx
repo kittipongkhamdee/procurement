@@ -84,7 +84,7 @@ export type ProcurementSetData = {
   } | null;
   items: { name: string | null; qty: number | null; unit: string | null; unit_price: number | null; total: number | null; item_class?: string | null; /** ว 804 หลายร้านค้า: 1 = ร้านค้าหลัก */ vendor_seq?: number | null }[];
   /** ว 804 ซื้อหลายร้านค้า: ร้านที่ 2 เป็นต้นไป พร้อมหลักฐานการรับเงินของแต่ละร้าน */
-  extra_vendors?: { seq: number; vendor: ProcurementSetData["vendor"]; receipt_type: string | null; receipt_book: string | null; receipt_no: string | null; receipt_date: string | null; receipt_amount?: number | null }[];
+  extra_vendors?: { seq: number; vendor: ProcurementSetData["vendor"]; receipt_type: string | null; receipt_book: string | null; receipt_no: string | null; receipt_date: string | null; receipt_amount?: number | null; /** วันรับมอบพัสดุจากร้านนี้ (ว่าง = ใช้วันรับมอบหลัก) */ delivered_date?: string | null }[];
   /** ใบเสร็จเพิ่มเติม (ใบที่ 2 ขึ้นไป) ของแต่ละร้าน — ร้านเดียวออกหลายใบ; ใบแรกอยู่ที่ฟิลด์ receipt_* ของร้านนั้น */
   more_receipts?: { vendor_seq: number; seq: number; type: string | null; book: string | null; no: string | null; date: string | null; amount: number | null }[];
   /** เลขที่ใบเบิกที่บันทึกไว้ในบัญชีวัสดุ (ยังไม่บันทึก = เว้นว่างให้เขียน) */
@@ -358,6 +358,15 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
     first,
     ...(d.more_receipts ?? []).filter((m) => m.vendor_seq === seq).sort((a, b) => a.seq - b.seq).map((m) => ({ type: m.type, book: m.book, no: m.no, date: m.date, amount: m.amount })),
   ];
+  // วันรับมอบพัสดุ: ทุกร้านวันเดียวกัน (หรือร้านเดียว) = ประโยคเดียว, ต่างวัน = แยกตามร้าน
+  const deliveredPhrase = (() => {
+    const main = d.delivered_date;
+    const fmt = (iso: string | null | undefined) => (iso ? formatThaiDate(iso) : "......");
+    if (!multiVendor) return `เมื่อวันที่ ${fmt(main)}`;
+    const dates = vendorGroups.map((g) => (g.seq === 1 ? main : (d.extra_vendors ?? []).find((e) => e.seq === g.seq)?.delivered_date ?? main));
+    if (new Set(dates).size === 1) return `เมื่อวันที่ ${fmt(dates[0])}`;
+    return vendorGroups.map((g, i) => `ร้านค้าที่ ${g.seq} เมื่อวันที่ ${fmt(dates[i])}`).join(" / ");
+  })();
   const receiptsPhrase = (list: Rcpt[]) => list.map((r) => receiptPhrase(r)).join(" และ ");
   const firstOfVendor1: Rcpt = { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date, amount: d.receipt_amount ?? null };
   const L = PAGE_W / 2 - PAD_LEFT;
@@ -952,7 +961,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
                 multiVendor
                   ? vendorGroups.map((g) => `ร้านค้าที่ ${g.seq} ${receiptsPhrase(receiptsOf(g.seq, g.receipt))}`).join(" / ")
                   : receiptsPhrase(receiptsOf(1, firstOfVendor1))
-              } และได้รับมอบพัสดุไว้ครบถ้วนเรียบร้อยแล้ว เมื่อวันที่ ${d.delivered_date ? formatThaiDate(d.delivered_date) : "......"}`}
+              } และได้รับมอบพัสดุไว้ครบถ้วนเรียบร้อยแล้ว ${deliveredPhrase}`}
             />
             <Sign role="ผู้ตรวจรับพัสดุ (ผู้ได้รับมอบหมาย)" name={d.inspector_name} style={{ marginLeft: L - 50, marginTop: 4 }} />
             <Text style={{ marginLeft: INDENT, marginTop: 16 }}>{t("จึงเรียนมาเพื่อโปรดทราบและขออนุมัติเบิกจ่ายต่อไป")}</Text>

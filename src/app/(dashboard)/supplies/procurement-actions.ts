@@ -14,7 +14,7 @@ import { computeTotals, parseVatType } from "@/lib/vat";
 
 type Result = { error?: string; id?: string; docNo?: string | null };
 type ItemInput = { name: string; qty: string; unit: string; unitPrice: string; itemClass?: string; vendorSeq?: string };
-type ExtraVendorInput = { vendorId: string; receiptType?: string; receiptBook?: string; receiptNo?: string; receiptDate?: string; amount?: string };
+type ExtraVendorInput = { vendorId: string; receiptType?: string; receiptBook?: string; receiptNo?: string; receiptDate?: string; amount?: string; deliveredDate?: string };
 // ใบเสร็จเพิ่มเติม (ใบที่ 2 ขึ้นไป) ของร้านหนึ่ง — ร้านเดียวออกได้หลายใบ
 type MoreReceiptInput = { vendorSeq: number; receiptType?: string; receiptBook?: string; receiptNo?: string; receiptDate?: string; amount?: string };
 
@@ -110,6 +110,14 @@ function parse(formData: FormData) {
     if (date < prev[1]) return { error: `${label}ต้องไม่ก่อน${prev[0]}` };
     prev = [label, date];
   }
+  // วันรับมอบของร้านที่ 2 เป็นต้นไป ต้องอยู่ในลำดับเดียวกับวันรับมอบหลัก: หลังวันสั่ง/วันบันทึก และไม่เกินวันตรวจรับ/รายงานผล
+  for (const [i, x] of extras.entries()) {
+    const dd = x.deliveredDate?.trim();
+    if (!dd) continue;
+    if (dd < (orderDate ?? recordDate)) return { error: `วันที่ได้รับมอบพัสดุของร้านค้าที่ ${i + 2} ต้องไม่ก่อน${orderDate ? `วันสั่ง${docType}` : `วันที่บันทึกขอ${docType}`}` };
+    const upper = inspectedDate ?? reportDate;
+    if (upper && dd > upper) return { error: `วันที่ได้รับมอบพัสดุของร้านค้าที่ ${i + 2} ต้องไม่เกิน${inspectedDate ? "วันตรวจรับ" : "วันรายงานผล"}` };
+  }
   if (orderDate && deliveryDate < orderDate) return { error: `วันครบกำหนดส่งมอบต้องไม่ก่อนวันสั่ง${docType}` };
   return {
     docNoInput: str("doc_no"),
@@ -190,6 +198,7 @@ async function replaceExtraVendors(supabase: Awaited<ReturnType<typeof createCli
       receipt_no: x.receiptNo?.trim() || null,
       receipt_date: x.receiptDate?.trim() || null,
       receipt_amount: Number(x.amount) > 0 ? Number(x.amount) : null,
+      delivered_date: x.deliveredDate?.trim() || null,
     })),
   );
   return error?.message ?? null;

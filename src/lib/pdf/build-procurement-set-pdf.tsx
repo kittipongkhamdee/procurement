@@ -24,7 +24,7 @@ export async function buildProcurementSetData(supabase: Supabase, id: string): P
     // ว 804 ซื้อหลายร้านค้า: ร้านที่ 2 เป็นต้นไป (ร้านที่ 1 = proc_vendors ของรายงานเอง)
     supabase
       .from("proc_purchase_vendors")
-      .select("seq, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, proc_vendors(name, house_no, moo, tambon, amphoe, province, phone, tax_id)")
+      .select("seq, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, delivered_date, proc_vendors(name, house_no, moo, tambon, amphoe, province, phone, tax_id)")
       .eq("purchase_request_id", id)
       .order("seq"),
     // ใบเสร็จเพิ่มเติม (ใบที่ 2 ขึ้นไป) ของแต่ละร้าน
@@ -63,6 +63,7 @@ export async function buildProcurementSetData(supabase: Supabase, id: string): P
       receipt_no: e.receipt_no,
       receipt_date: e.receipt_date,
       receipt_amount: e.receipt_amount != null ? Number(e.receipt_amount) : null,
+      delivered_date: e.delivered_date,
     })),
     more_receipts: (moreReceipts ?? []).map((m) => ({ vendor_seq: m.vendor_seq, seq: m.seq, type: m.receipt_type, book: m.receipt_book, no: m.receipt_no, date: m.receipt_date, amount: m.amount != null ? Number(m.amount) : null })),
     items: (items ?? []).map((i) => ({ ...i, qty: i.qty != null ? Number(i.qty) : null, unit_price: i.unit_price != null ? Number(i.unit_price) : null, total: i.total != null ? Number(i.total) : null })),
