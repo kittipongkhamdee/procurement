@@ -35,6 +35,8 @@ const PAD_RIGHT = 2 * CM;
 export const CONTENT_W = PAGE_W - PAD_LEFT - PAD_RIGHT;
 export const FS = 16;
 const FS_SMALL = 14;
+/** ระยะบรรทัดในช่องตาราง — ฟอนต์ TH Sarabun New มีระยะบรรทัดตามค่าฟอนต์สูงมาก (≈1.5) ตั้งให้แคบลงเพื่อให้แถวไม่สูงเกินไป */
+const TABLE_LINE_HEIGHT = 1.0;
 export const INDENT = 2.5 * CM;
 export const SLACK = 10;
 const MIN_TABLE_ROWS = 15;
@@ -46,7 +48,7 @@ export const styles = StyleSheet.create({
   bold: { fontWeight: "bold" },
   title: { fontSize: 20, fontWeight: "bold", textAlign: "center" },
   gap: { marginBottom: 4 },
-  cell: { borderRightWidth: B, borderBottomWidth: B, paddingHorizontal: 3, paddingTop: 1, paddingBottom: 4 },
+  cell: { borderRightWidth: B, borderBottomWidth: B, paddingHorizontal: 3, paddingTop: 1, paddingBottom: 2 },
 });
 
 export type ProcurementSetData = {
@@ -213,7 +215,7 @@ function ItemTable({
   const headCell = (c: Col, i: number, extra?: Styles[string]) => (
     <View key={i} style={[styles.cell, flexCol(c), { justifyContent: "center" }, extra ?? {}]}>
       {c.label.map((l, j) => (
-        <Text key={j} style={{ textAlign: "center" }}>
+        <Text key={j} style={{ textAlign: "center", lineHeight: TABLE_LINE_HEIGHT }}>
           {t(l)}
         </Text>
       ))}
@@ -248,7 +250,7 @@ function ItemTable({
             return (
               <View key={i} style={[styles.cell, flexCol(c)]}>
                 {lines.map((l, j) => (
-                  <Text key={j} style={{ textAlign: c.align ?? "left" }}>
+                  <Text key={j} style={{ textAlign: c.align ?? "left", lineHeight: TABLE_LINE_HEIGHT }}>
                     {t(l) || " "}
                   </Text>
                 ))}
