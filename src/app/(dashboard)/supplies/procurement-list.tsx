@@ -777,14 +777,14 @@ function ProcurementModal({
           <legend className="mb-2 text-sm font-semibold text-navy-800">{terms.party} / การส่งมอบ</legend>
           <div className="sm:col-span-2">
             <label className="label">{terms.party} (ร้านค้า)</label>
-            <select name="vendor_id" defaultValue={request?.vendor_id ?? ""} onChange={(e) => onVendorChange(e.target.value)} className="input w-full">
-              <option value="">-- เลือกจากรายชื่อร้านค้า/ผู้ขาย --</option>
-              {lookups.vendors.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              name="vendor_id"
+              defaultValue={request?.vendor_id ?? ""}
+              onChange={onVendorChange}
+              options={lookups.vendors.map((v) => ({ value: v.id, label: v.name }))}
+              placeholder={`-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --`}
+              searchPlaceholder={`พิมพ์ชื่อ${terms.party}หรือร้านค้าเพื่อค้นหา...`}
+            />
             <p className="mt-1 text-xs text-slate-500">เพิ่มร้านค้าใหม่ได้ที่เมนู ข้อมูลตั้งต้น → ร้านค้า/ผู้ขาย</p>
           </div>
           <div>
