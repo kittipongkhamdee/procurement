@@ -6,7 +6,7 @@
 // ใช้ที่สัญญาซื้อ (contracts/contract-list.tsx) — ฟอร์มบันทึกขออนุมัติยังมีโค้ดชุดเดิมของตัวเองอยู่
 
 import type { ItemDefaults } from "@/lib/unit-suggestions";
-import { suggestItemClass } from "@/lib/item-class";
+import { suggestItemClass, suggestNoStock } from "@/lib/item-class";
 
 /** itemClass: "" = ให้ระบบเสนอ (ราคาต่อหน่วย ≥ 10,000 = ครุภัณฑ์), "none" = ไม่เข้าคลัง (งานจ้าง/บริการ) */
 export type ItemRow = { name: string; qty: string; unit: string; unitPrice: string; note: string; itemClass?: ItemClassValue; /** ว 804 ซื้อหลายร้านค้า: ร้านที่ซื้อรายการนี้ (1 = ร้านค้าหลัก) */ vendorSeq?: string };
@@ -23,6 +23,8 @@ export type ItemClassValue = "" | "material" | "equipment" | "none";
 export function resolveItemClass(value: ItemClassValue | undefined, name: string, unitPrice: number | null, hire = false): "material" | "equipment" | "none" {
   if (value) return value;
   if (hire) return "none";
+  // ขนม/เครื่องดื่ม/อาหาร/น้ำมันเชื้อเพลิง ใช้หมดในกิจกรรม — เสนอ "ไม่เข้าคลัง" (เปลี่ยนเองได้)
+  if (suggestNoStock(name, unitPrice)) return "none";
   return suggestItemClass(name, unitPrice);
 }
 
@@ -46,7 +48,7 @@ export function ItemClassSelect({
     <select
       value={resolveItemClass(value, name, unitPrice, hire)}
       onChange={(e) => onChange(e.target.value as ItemClassValue)}
-      title={value ? "เลือกเอง" : "ระบบเสนอให้ — ครุภัณฑ์ = คงทนถาวร อายุใช้งานยืนนาน, วัสดุ = สิ้นเปลือง/อายุใช้งานไม่ยืนนาน (ราคาตั้งแต่ 10,000 บาทเสนอเป็นครุภัณฑ์ไว้ก่อน)"}
+      title={value ? "เลือกเอง" : "ระบบเสนอให้ — ครุภัณฑ์ = คงทนถาวร อายุใช้งานยืนนาน, วัสดุ = สิ้นเปลือง/อายุใช้งานไม่ยืนนาน (ราคาตั้งแต่ 10,000 บาทเสนอเป็นครุภัณฑ์ไว้ก่อน), ขนม/เครื่องดื่ม/อาหาร/น้ำมันเชื้อเพลิงเสนอเป็นไม่เข้าคลัง"}
       aria-label="ประเภทพัสดุ"
       className={`input ${value ? "" : "text-slate-500"} ${className ?? ""}`}
     >
