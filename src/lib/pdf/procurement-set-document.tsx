@@ -958,7 +958,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
               keep={keep}
               text={`การจัดซื้อคราวนี้ไม่เกินวงเงินที่ประมาณไว้ และเห็นว่าเป็นราคาที่เหมาะสม และได้ใช้${
                 d.funding === "loan"
-                  ? `เงินยืมตามสัญญา เลขที่ ${d.loan_contract_no ?? "......"} ลงวันที่ ${d.loan_date ? formatThaiDate(d.loan_date) : "......"}`
+                  ? `เงินยืมตามสัญญา${d.loan_contract_no?.trim() ? ` เลขที่ ${d.loan_contract_no.trim()}` : ""}${d.loan_date ? ` ลงวันที่ ${formatThaiDate(d.loan_date)}` : ""}`
                   : "เงินสดสำรองจ่าย"
               } ชำระให้ผู้ขายเรียบร้อยแล้ว ตามหลักฐานการรับเงิน ${
                 multiVendor
