@@ -1011,11 +1011,54 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
                 keep={keep}
                 text={
                   isLoan
-                    ? `ข้าพเจ้าได้ชำระเงินให้แก่ผู้ขายแล้วด้วยเงินยืมตามสัญญายืมเงิน เลขที่ ${d.loan_contract_no ?? "......"} ลงวันที่ ${d.loan_date ? formatThaiDate(d.loan_date) : "......"} เป็นจำนวนเงิน ${payAmount} บาท ${payText} และได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว ข้าพเจ้าขอส่งใช้เงินยืมจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
-                    : `ข้าพเจ้าได้ทดรองจ่ายไปก่อนแล้ว เป็นจำนวนเงิน ${payAmount} บาท ${payText} และได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว ข้าพเจ้าขอเบิกเงินจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
+                    ? `ข้าพเจ้าได้ชำระเงินให้แก่ผู้ขายแล้วด้วยเงินยืมตามสัญญายืมเงิน เลขที่ ${d.loan_contract_no ?? "......"} ลงวันที่ ${d.loan_date ? formatThaiDate(d.loan_date) : "......"} เป็นจำนวนเงิน ${payAmount} บาท ${payText} ข้าพเจ้าขอส่งใช้เงินยืมจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
+                    : `ข้าพเจ้าได้ทดรองจ่ายไปก่อนแล้ว เป็นจำนวนเงิน ${payAmount} บาท ${payText} ข้าพเจ้าขอเบิกเงินจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
                 }
               />
+              <Text style={[styles.bold, { marginLeft: INDENT, marginTop: 6 }]}>{t("ได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว")}</Text>
               <Sign role={isLoan ? "ผู้ส่งใช้เงินยืม" : "ผู้ขอเบิก"} name={d.inspector_name} extra={[`ตำแหน่ง ${d.inspector_position ?? "......................"}`]} style={{ marginLeft: L, marginTop: 20 }} />
+            </Page>
+          );
+        })}
+      {show("w804_certificate") &&
+        (multiVendor ? vendorGroups : [null]).map((g, gi) => {
+          const seq = g ? g.seq : 1;
+          const vendor = g ? g.vendor : d.vendor;
+          const rows = g ? g.rows : itemRows;
+          const list = receiptsOf(seq, g ? g.receipt : firstOfVendor1);
+          const sum = g ? g.sum : d.amount;
+          const dates = [...new Set(list.map((r) => r.date).filter((x): x is string => !!x))].sort();
+          const itemsText =
+            rows.length > 6
+              ? `${rows.length} รายการ ตามรายงานสรุปผลการจัดซื้อ`
+              : rows.map((it) => `${it.name ?? ""} จำนวน ${num(it.qty)}${it.unit ? ` ${it.unit}` : ""}`).join(" · ");
+          const LABEL_W = 118;
+          const info: [string, string][] = [
+            ["รายการพัสดุ", itemsText],
+            ["ผู้ประกอบการ", `${vendor?.name ?? "......"} · เลขประจำตัวผู้เสียภาษี ${vendor?.tax_id ?? "......"}`],
+            ["จำนวนเงิน", `${formatBaht(sum)} บาท ${thaiBahtText(sum)}`],
+            ["หลักฐานการรับเงิน", list.map((r) => `${r.type?.trim() || "ใบเสร็จรับเงิน"} ${r.book ? `เล่มที่ ${r.book} ` : ""}เลขที่ ${r.no ?? "......"}`).join(" / ")],
+            ["วันที่จัดซื้อ", dates.length > 0 ? dates.map((x) => formatThaiDate(x)).join(" / ") : "......"],
+          ];
+          return (
+            <Page key={`w804-cert-${gi}`} size="A4" style={[styles.page, { paddingTop: 2 * CM }]}>
+              <Text style={[styles.title, { marginBottom: 2 }]}>{t(`ใบรับรองการรับมอบพัสดุ${g ? ` (ร้านค้าที่ ${g.seq})` : ""}`)}</Text>
+              <Text style={{ textAlign: "center" }}>{t(unit)}</Text>
+              <Text style={{ textAlign: "center", fontSize: FS_SMALL, marginBottom: 12 }}>{t("แนบคู่หลักฐานการรับเงิน ตามข้อ ๒.๓.๔ ของหนังสือ ด่วนที่สุด ที่ กค (กวจ) 0405.2/ว 804 ลงวันที่ 12 พฤศจิกายน 2568")}</Text>
+              {info.map(([label, value]) => (
+                <View key={label} style={{ position: "relative" }}>
+                  <Text style={{ position: "absolute", left: 0, top: 0, width: LABEL_W }}>{t(label)}</Text>
+                  <Para text={value} indent={LABEL_W} restIndent={LABEL_W} keep={keep} />
+                </View>
+              ))}
+              <Text style={[styles.bold, { marginTop: 14, marginLeft: INDENT }]}>{t("ได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว")}</Text>
+              <Sign role="ผู้ได้รับมอบหมายให้จัดซื้อ" name={d.inspector_name} style={{ alignSelf: "center", marginTop: 26 }} />
+              <Para
+                keep={keep}
+                indent={0}
+                style={{ marginTop: 22 }}
+                text="หมายเหตุ: หนังสือ ว 804 ข้อ ๒.๓.๔ กำหนดให้เขียนข้อความรับรองพร้อมลงลายมือชื่อกำกับ ลงในหลักฐานการรับเงินที่ผู้ประกอบการออกให้ ใบนี้ใช้แนบคู่เพื่อกันข้อความบนใบเสร็จชนิดกระดาษความร้อนจางหายเมื่อเก็บไว้นาน ไม่ได้ใช้แทนการเขียนข้อความรับรองบนหลักฐานการรับเงิน"
+              />
             </Page>
           );
         })}
