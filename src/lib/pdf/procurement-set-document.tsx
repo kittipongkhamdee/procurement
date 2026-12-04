@@ -46,7 +46,7 @@ export const styles = StyleSheet.create({
   bold: { fontWeight: "bold" },
   title: { fontSize: 20, fontWeight: "bold", textAlign: "center" },
   gap: { marginBottom: 4 },
-  cell: { borderRightWidth: B, borderBottomWidth: B, paddingHorizontal: 3, paddingVertical: 1 },
+  cell: { borderRightWidth: B, borderBottomWidth: B, paddingHorizontal: 3, paddingTop: 1, paddingBottom: 4 },
 });
 
 export type ProcurementSetData = {
@@ -905,7 +905,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
           {multiVendor ? (
             <>
               {vendorGroups.map((g) => (
-                <View key={g.seq} wrap={false}>
+                <View key={g.seq} wrap={g.rows.length > 12}>
                   <Text style={{ marginLeft: INDENT }}>{t(`ร้านค้าที่ ${g.seq} ชื่อผู้ประกอบการ ${g.vendor?.name ?? ".............................."}`)}</Text>
                   <Text style={{ marginLeft: INDENT, marginBottom: 4 }}>{t("รายการ จำนวน และจำนวนเงินที่ได้จัดซื้อ")}</Text>
                   <ItemTable
