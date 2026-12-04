@@ -894,7 +894,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
             unit={unit}
             docNumber={null}
             isoDate={reportIso}
-            subject={`รายงานสรุปผลการจัดซื้อ${d.item_name} โดยวิธีเฉพาะเจาะจง และอนุมัติ${isLoan ? "ส่งใช้เงินยืม" : "เบิกจ่าย"}`}
+            subject={`รายงานสรุปผลการจัดซื้อ${d.item_name} โดยวิธีเฉพาะเจาะจง ${isLoan ? "" : " และอนุมัติเบิกจ่าย"}`}
           />
           <Text style={[styles.gap, { marginTop: 4 }]}>{t(`เรียน   ผู้อำนวยการ${school}`)}</Text>
           <Para
@@ -964,8 +964,8 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
                   : receiptsPhrase(receiptsOf(1, firstOfVendor1))
               } และได้รับมอบพัสดุไว้ครบถ้วนเรียบร้อยแล้ว ${deliveredPhrase}`}
             />
-            <Sign role="ผู้ตรวจรับพัสดุ (ผู้ได้รับมอบหมาย)" name={d.inspector_name} style={{ marginLeft: L - 50, marginTop: 4 }} />
-            <Text style={{ marginLeft: INDENT, marginTop: 16 }}>{t(isLoan ? "จึงเรียนมาเพื่อโปรดทราบและขออนุมัติส่งใช้เงินยืมต่อไป" : "จึงเรียนมาเพื่อโปรดทราบและขออนุมัติเบิกจ่ายต่อไป")}</Text>
+            <Text style={{ marginLeft: INDENT, marginTop: 6 }}>{t(isLoan ? "จึงเรียนมาเพื่อโปรดทราบ" : "จึงเรียนมาเพื่อโปรดทราบและขออนุมัติเบิกจ่ายต่อไป")}</Text>
+            <Sign role="ผู้ตรวจรับพัสดุ (ผู้ได้รับมอบหมาย)" name={d.inspector_name} style={{ marginLeft: L - 50, marginTop: 14 }} />
             {/* เจ้าหน้าที่/หัวหน้าเจ้าหน้าที่ ซ้าย — คำสั่ง ผอ. ขวา (แบบเดียวกับหน้ารายงานขอซื้อ) */}
             <View style={{ flexDirection: "row", marginTop: 10 }}>
               <View style={{ width: L }}>
