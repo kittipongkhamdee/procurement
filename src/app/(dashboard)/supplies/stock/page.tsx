@@ -720,10 +720,17 @@ export default function StockPage() {
                 </option>
               ))}
             </select>
-            <a href={`/supplies/stock/pdf${category ? `?category=${encodeURIComponent(category)}` : ""}`} target="_blank" rel="noreferrer" className="btn-secondary btn-sm col-span-2 justify-center sm:col-span-1">
-              <PrinterIcon className="h-3.5 w-3.5" />
-              พิมพ์บัญชีวัสดุ{category ? "ประเภทนี้" : "ทั้งหมด"}
-            </a>
+            {(items ?? []).some((i) => !category || i.category === category) ? (
+              <a href={`/supplies/stock/pdf${category ? `?category=${encodeURIComponent(category)}` : ""}`} target="_blank" rel="noreferrer" className="btn-secondary btn-sm col-span-2 justify-center sm:col-span-1">
+                <PrinterIcon className="h-3.5 w-3.5" />
+                พิมพ์บัญชีวัสดุ{category ? "ประเภทนี้" : "ทั้งหมด"}
+              </a>
+            ) : (
+              <button type="button" disabled title="ยังไม่มีรายการวัสดุในบัญชี — เพิ่มวัสดุหรือดึงจากรายการจัดซื้อก่อน จึงจะพิมพ์ได้" className="btn-secondary btn-sm col-span-2 cursor-not-allowed justify-center opacity-50 sm:col-span-1">
+                <PrinterIcon className="h-3.5 w-3.5" />
+                พิมพ์บัญชีวัสดุ{category ? "ประเภทนี้" : "ทั้งหมด"} (ยังไม่มีรายการ)
+              </button>
+            )}
             <Link href="/supplies/requisitions" className="btn-secondary btn-sm col-span-2 justify-center sm:col-span-1">
               <FileTextIcon className="h-3.5 w-3.5" />
               ใบเบิกพัสดุ

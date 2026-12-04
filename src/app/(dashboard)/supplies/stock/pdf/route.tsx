@@ -16,7 +16,14 @@ export async function GET(request: Request) {
     q,
     supabase.from("proc_school_settings").select("school_name, education_area").eq("id", true).maybeSingle(),
   ]);
-  if (!items?.length) return NextResponse.json({ error: "ไม่พบวัสดุ" }, { status: 404 });
+  if (!items?.length) {
+    // เปิดลิงก์ตรงตอนยังไม่มีรายการ — แสดงข้อความภาษาไทยอ่านง่ายแทน JSON ดิบ
+    const msg = sp.get("id") ? "ไม่พบวัสดุรายการนี้ในบัญชีวัสดุ" : sp.get("category") ? "ยังไม่มีรายการวัสดุในประเภทนี้" : "ยังไม่มีรายการวัสดุในบัญชีวัสดุ";
+    return new NextResponse(
+      `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ไม่พบวัสดุ</title></head><body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;text-align:center"><h2>${msg}</h2><p>เพิ่มวัสดุในหน้าบัญชีวัสดุ หรือดึงจากรายการจัดซื้อก่อน แล้วลองพิมพ์อีกครั้ง</p><p><a href="/supplies/stock">กลับไปหน้าบัญชีวัสดุ</a></p></body></html>`,
+      { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+    );
+  }
   const { data: moves } = await supabase.from("proc_stock_moves").select("*").in("item_id", items.map((i) => i.id));
   const byItem = new Map<string, StockMove[]>();
   ((moves ?? []) as unknown as StockMove[]).forEach((m) => byItem.set(m.item_id, [...(byItem.get(m.item_id) ?? []), { ...m, qty: Number(m.qty), unit_price: Number(m.unit_price) }]));
