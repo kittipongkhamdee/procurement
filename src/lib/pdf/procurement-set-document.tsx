@@ -1005,18 +1005,16 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
               </View>
               <Para
                 keep={keep}
-                text={`จำนวนเงินตาม${rType} เล่มที่ ${rBook ?? "......"} เลขที่ ${rNo ?? "......"} ลงวันที่ ${rDate ? formatThaiDate(rDate) : "......"}${g ? ` ของ ${g.vendor?.name ?? "......"}` : ""}`}
+                text={`จำนวนเงินตาม${rType} เล่มที่ ${rBook ?? "......"} เลขที่ ${rNo ?? "......"} ลงวันที่ ${rDate ? formatThaiDate(rDate) : "......"}${g ? ` ของ ${g.vendor?.name ?? "......"}` : ""}${isLoan ? ` เป็นจำนวนเงิน ${payAmount} บาท ${payText}` : ""}`}
               />
+              {!isLoan && (
               <Para
                 keep={keep}
-                text={
-                  isLoan
-                    ? `ข้าพเจ้าได้ชำระเงินให้แก่ผู้ขายแล้วด้วยเงินยืมตามสัญญายืมเงิน เลขที่ ${d.loan_contract_no ?? "......"} ลงวันที่ ${d.loan_date ? formatThaiDate(d.loan_date) : "......"} เป็นจำนวนเงิน ${payAmount} บาท ${payText} ข้าพเจ้าขอส่งใช้เงินยืมจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
-                    : `ข้าพเจ้าได้ทดรองจ่ายไปก่อนแล้ว เป็นจำนวนเงิน ${payAmount} บาท ${payText} ข้าพเจ้าขอเบิกเงินจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`
-                }
+                text={`ข้าพเจ้าได้ทดรองจ่ายไปก่อนแล้ว เป็นจำนวนเงิน ${payAmount} บาท ${payText} ข้าพเจ้าขอเบิกเงินจัดซื้อ ${d.item_name} โดยวิธีเฉพาะเจาะจง จำนวนเงิน ${payAmount} บาท ${payText}`}
               />
+              )}
               <Text style={[styles.bold, { marginLeft: INDENT, marginTop: 6 }]}>{t("ได้รับมอบพัสดุไว้ครบถ้วนถูกต้องแล้ว")}</Text>
-              <Sign role={isLoan ? "ผู้ส่งใช้เงินยืม" : "ผู้ขอเบิก"} name={d.inspector_name} extra={[`ตำแหน่ง ${d.inspector_position ?? "......................"}`]} style={{ marginLeft: L, marginTop: 20 }} />
+              <Sign role={isLoan ? "ผู้ได้รับมอบหมายให้จัดซื้อ" : "ผู้ขอเบิก"} name={d.inspector_name} extra={[`ตำแหน่ง ${d.inspector_position ?? "......................"}`]} style={{ marginLeft: L, marginTop: 20 }} />
             </Page>
           );
         })}
