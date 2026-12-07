@@ -52,7 +52,7 @@ export function GoogleLinkCard() {
     if (!google) return;
     const ok = await confirmDelete({
       title: "ยกเลิกการผูกบัญชี Google?",
-      text: "หลังยกเลิก จะเข้าสู่ระบบด้วย Google ไม่ได้ ใช้อีเมล/รหัสผ่านตามเดิม",
+      text: "หลังยกเลิก ยังใช้อีเมล/รหัสผ่านตามเดิมได้ ถ้าเข้าสู่ระบบด้วย Google อีก ระบบอาจผูกให้ใหม่เมื่ออีเมลตรงกัน หรือสร้างเป็นบัญชีใหม่ที่ต้องรอแอดมินอนุมัติ",
     });
     if (!ok) return;
     setBusy(true);

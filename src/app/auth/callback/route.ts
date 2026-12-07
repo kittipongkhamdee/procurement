@@ -1,6 +1,7 @@
 // รับผลกลับจาก Google (OAuth) — แลก code เป็น session แล้วพาเข้าระบบ
-// - เข้าสู่ระบบด้วย Google: ต้องเป็นบัญชีที่ "ผูก" กับผู้ใช้ในระบบแล้วเท่านั้น (มีตัวตนแบบอีเมล/รหัสผ่านอยู่ด้วย)
-//   บัญชี Google ล้วนที่ไม่เคยผูก (Supabase สร้างผู้ใช้ใหม่ให้) จะถูกออกจากระบบทันที พร้อมบอกวิธีผูก
+// - เข้าสู่ระบบด้วย Google: อีเมลตรงกับผู้ใช้เดิม (Google ยืนยันอีเมลแล้ว) → Supabase ผูกเข้ากับผู้ใช้เดิมให้อัตโนมัติ เข้าได้ทันที
+//   ไม่เคยมีบัญชี → Supabase สร้างผู้ใช้ใหม่ และตัวกระตุ้นฐานข้อมูล (proc_handle_new_user) สร้างโปรไฟล์ "ครู/รออนุมัติ"
+//   ให้เอง — เข้าได้แค่หน้า "รอการอนุมัติ" จนกว่าแอดมินจะอนุมัติที่หน้าจัดการผู้ใช้ (ไม่ต้องปฏิเสธที่นี่)
 // - ผูกบัญชีจากหน้าโปรไฟล์ (next=/profile...): ผู้ใช้ล็อกอินอยู่แล้ว ผลคือเพิ่มตัวตน Google เข้าบัญชีเดิม
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -34,16 +35,9 @@ export async function GET(request: NextRequest) {
 
   const identities = data.user.identities ?? [];
   const hasPasswordIdentity = identities.some((i) => i.provider === "email");
-  if (!hasPasswordIdentity) {
-    await supabase.auth.signOut();
-    return loginError(
-      origin,
-      "บัญชี Google นี้ยังไม่ได้ผูกกับผู้ใช้ในระบบ — เข้าสู่ระบบด้วยอีเมล/รหัสผ่านก่อน แล้วไปที่ \"โปรไฟล์ของฉัน\" เพื่อผูกบัญชี Google",
-    );
-  }
 
   if (!next.startsWith("/profile")) {
-    await supabase.rpc("proc_log_activity", { p_action: "login", p_entity: "ระบบ", p_summary: "เข้าสู่ระบบด้วย Google" }).then(undefined, () => undefined);
+    await supabase.rpc("proc_log_activity", { p_action: "login", p_entity: "ระบบ", p_summary: hasPasswordIdentity ? "เข้าสู่ระบบด้วย Google" : "เข้าสู่ระบบด้วย Google (บัญชี Google ล้วน)" }).then(undefined, () => undefined);
   }
   return NextResponse.redirect(`${origin}${next}`);
 }

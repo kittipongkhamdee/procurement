@@ -66,7 +66,7 @@ export default async function LoginPage({
           <span className="h-px flex-1 bg-slate-200" />
         </div>
         <GoogleLoginButton />
-        <p className="mt-2 text-center text-xs text-slate-500">ใช้ได้เมื่อผูกบัญชี Google ไว้แล้วที่เมนู &quot;โปรไฟล์ของฉัน&quot;</p>
+        <p className="mt-2 text-center text-xs text-slate-500">เข้าได้ทันทีถ้าอีเมล Google ตรงกับอีเมลที่ลงทะเบียนไว้ — ผู้ใช้ใหม่ต้องรอแอดมินอนุมัติก่อนใช้งาน</p>
 
         <p className="mt-4 text-center text-sm">
           <a href="/login/signup" className="text-navy-800 hover:underline">
