@@ -10,7 +10,7 @@ export async function buildProcurementSetData(supabase: Supabase, id: string): P
   const { data: pr } = await supabase
     .from("proc_purchase_requests")
     .select(
-      "doc_type, doc_no, record_date, delivery_date, order_date, delivered_date, inspected_date, report_date, work_days, admin_group, item_name, reason, amount, vat_type, discount, penalty_rate, order_signer, method, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, funding, loan_contract_no, loan_date, spec_author, inspector_name, inspector_position, plan_projects(name), plan_activities(name), proc_vendors(name, house_no, moo, tambon, amphoe, province, phone, tax_id)",
+      "doc_type, doc_no, record_date, delivery_date, order_date, delivered_date, inspected_date, report_date, work_days, admin_group, item_name, reason, amount, vat_type, discount, penalty_rate, order_signer, method, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, funding, loan_contract_no, loan_date, spec_author, inspector_name, inspector_position, plan_projects(name), plan_activities(name), proc_vendors(name, house_no, moo, tambon, amphoe, province, phone, tax_id, vendor_kind)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -24,7 +24,7 @@ export async function buildProcurementSetData(supabase: Supabase, id: string): P
     // ว 804 ซื้อหลายร้านค้า: ร้านที่ 2 เป็นต้นไป (ร้านที่ 1 = proc_vendors ของรายงานเอง)
     supabase
       .from("proc_purchase_vendors")
-      .select("seq, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, delivered_date, proc_vendors(name, house_no, moo, tambon, amphoe, province, phone, tax_id)")
+      .select("seq, receipt_type, receipt_book, receipt_no, receipt_date, receipt_amount, delivered_date, proc_vendors(name, house_no, moo, tambon, amphoe, province, phone, tax_id, vendor_kind)")
       .eq("purchase_request_id", id)
       .order("seq"),
     // ใบเสร็จเพิ่มเติม (ใบที่ 2 ขึ้นไป) ของแต่ละร้าน

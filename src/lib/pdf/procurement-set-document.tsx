@@ -5,6 +5,7 @@ import { VAT_RATE } from "@/lib/vat";
 import { registerSarabunFont, t } from "./thai-pdf";
 import { MemoHeader } from "./approval-document";
 import { procurementSheets, W804_INLINE_MAX, type SheetKey } from "./procurement-sheets";
+import { parseVendorKind, withholdingTax } from "@/lib/procurement-register";
 import { RequisitionPage } from "./requisition-document";
 import { measureText as measureWith, wrapByWidth as wrapWith } from "./thai-measure";
 import { SignBody } from "./sign-block";
@@ -83,6 +84,8 @@ export type ProcurementSetData = {
     province: string | null;
     phone: string | null;
     tax_id: string | null;
+    /** ประเภทผู้รับเงิน: person = บุคคลธรรมดา, company = นิติบุคคล, ว่าง = ยังไม่ระบุ (ใช้คำนวณภาษีหัก ณ ที่จ่าย) */
+    vendor_kind?: string | null;
   } | null;
   items: { name: string | null; qty: number | null; unit: string | null; unit_price: number | null; total: number | null; item_class?: string | null; /** ว 804 หลายร้านค้า: 1 = ร้านค้าหลัก */ vendor_seq?: number | null }[];
   /** ว 804 ซื้อหลายร้านค้า: ร้านที่ 2 เป็นต้นไป พร้อมหลักฐานการรับเงินของแต่ละร้าน */
@@ -328,6 +331,10 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
   const finePerDay = lateDays > 0 ? Math.max(Math.round(d.amount * (penalty / 100) * 100) / 100, isHire ? 100 : 0) : 0;
   const fineTotal = Math.round(finePerDay * lateDays * 100) / 100;
   const payable = Math.round((d.amount - fineTotal) * 100) / 100;
+  // ภาษีหัก ณ ที่จ่าย: คำนวณเมื่อร้านระบุประเภทผู้รับเงินแล้วเท่านั้น (บุคคลธรรมดา/นิติบุคคล ตามเกณฑ์ในทะเบียน) — ยังไม่ระบุ = คงช่องเขียนมือ ไม่เดา
+  const whtKind = parseVendorKind(d.vendor?.vendor_kind);
+  const whtAmount = whtKind ? withholdingTax(d.amount, d.vat_type ?? "include", whtKind) : null;
+  const payableNet = Math.round((payable - (whtAmount ?? 0)) * 100) / 100;
   const dash = (n: number) => (n > 0 ? formatBaht(n) : "-");
   const unit = `${school}${d.education_area ? `  ${d.education_area}` : ""}`;
   const plan = [d.admin_group, d.project_name, d.activity_name].filter(Boolean).join(" ");
@@ -372,6 +379,17 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
   const isLoan = d.funding === "loan";
   const receiptsPhrase = (list: Rcpt[]) => list.map((r) => receiptPhrase(r)).join(" และ ");
   const firstOfVendor1: Rcpt = { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date, amount: d.receipt_amount ?? null };
+  // ว 804: ภาษีหัก ณ ที่จ่ายของแต่ละร้านที่ระบุประเภทผู้รับเงินแล้ว (ฐานยอดของร้านนั้น) — ไม่ระบุ/ไม่ถึงเกณฑ์ = ไม่แสดง
+  const w804Wht: { seq: number; amount: number }[] =
+    d.method === "w804"
+      ? (multiVendor ? vendorGroups.map((g) => ({ seq: g.seq, vendor: g.vendor, base: g.sum })) : [{ seq: 1, vendor: d.vendor, base: d.amount }])
+          .map((g) => {
+            const k = parseVendorKind(g.vendor?.vendor_kind);
+            return { seq: g.seq, amount: k ? withholdingTax(g.base, d.vat_type ?? "include", k) : 0 };
+          })
+          .filter((x) => x.amount > 0)
+      : [];
+  const w804WhtTotal = Math.round(w804Wht.reduce((a, x) => a + x.amount, 0) * 100) / 100;
   const L = PAGE_W / 2 - PAD_LEFT;
   // ผู้ลงนามสั่งซื้อ/สั่งจ้าง เลือกได้ระหว่างหัวหน้าเจ้าหน้าที่ (ค่าเริ่มต้น) กับผู้อำนวยการโรงเรียน
   const orderer =
@@ -776,7 +794,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
           />
           <Para
             keep={keep}
-            text={`บัดนี้ผู้ตรวจรับพัสดุได้ตรวจรับพัสดุตามใบสั่ง${verb}ถูกต้อง และได้รับมอบพัสดุเมื่อวันที่ ${deliveredDate} ซึ่งจะต้องจ่ายเงิน ให้แก่${party} เป็นเงิน ${amount} บาท${fineTotal > 0 ? ` หักค่าปรับ ${dash(fineTotal)} บาท` : ""} หักภาษี ณ ที่จ่าย...-...บาท คงเหลือ ${formatBaht(payable)} บาท`}
+            text={`บัดนี้ผู้ตรวจรับพัสดุได้ตรวจรับพัสดุตามใบสั่ง${verb}ถูกต้อง และได้รับมอบพัสดุเมื่อวันที่ ${deliveredDate} ซึ่งจะต้องจ่ายเงิน ให้แก่${party} เป็นเงิน ${amount} บาท${fineTotal > 0 ? ` หักค่าปรับ ${dash(fineTotal)} บาท` : ""} ${whtAmount == null ? " หักภาษี ณ ที่จ่าย...-...บาท" : ` หักภาษี ณ ที่จ่าย ${whtAmount > 0 ? formatBaht(whtAmount) : "-"} บาท`} คงเหลือ ${formatBaht(payableNet)} บาท`}
           />
           <Text style={{ marginLeft: INDENT }}>{t("จึงเรียนเพื่อโปรด")}</Text>
           <View style={{ marginLeft: INDENT + 20 }}>
@@ -786,7 +804,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
           <Para
             keep={keep}
             indent={INDENT + 20}
-            text={`2. อนุมัติเบิกจ่ายเงินให้แก่ ${vendorName}${isHire ? "" : " หรือผู้ทดรองจ่ายไปก่อน"} เป็นเงิน ${formatBaht(payable)} บาท ${thaiBahtText(payable)}`}
+            text={`2. อนุมัติเบิกจ่ายเงินให้แก่ ${vendorName}${isHire ? "" : " หรือผู้ทดรองจ่ายไปก่อน"} เป็นเงิน ${formatBaht(payableNet)} บาท ${thaiBahtText(payableNet)}`}
           />
           <Sign role="เจ้าหน้าที่" name={officer} style={{ marginLeft: L, marginTop: 14 }} />
           <Sign role="หัวหน้าเจ้าหน้าที่" name={head} style={{ marginLeft: L, marginTop: 12 }} />
@@ -951,6 +969,13 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
             footer={<Text style={{ fontSize: FS_SMALL }}>{t(vatType === "none" ? "**ซึ่งเป็นราคาที่รวมค่าใช้จ่ายทั้งปวงไว้แล้ว" : "**ซึ่งเป็นราคาที่รวมภาษีมูลค่าเพิ่มและค่าใช้จ่ายทั้งปวงไว้แล้วด้วย")}</Text>}
           />
             </>
+          )}
+          {w804Wht.length > 0 && (
+            <Text style={{ marginLeft: INDENT, marginBottom: 4 }}>
+              {t(
+                `${multiVendor ? w804Wht.map((x) => `ร้านค้าที่ ${x.seq} หักภาษี ณ ที่จ่าย ${formatBaht(x.amount)} บาท`).join(" · ") + " · รวม" : ""}หักภาษี ณ ที่จ่าย ${formatBaht(w804WhtTotal)} บาท คงเหลือจ่ายสุทธิ ${formatBaht(Math.round((d.amount - w804WhtTotal) * 100) / 100)} บาท`,
+              )}
+            </Text>
           )}
           {/* ย่อหน้าผลการจัดซื้อจนถึงส่วนลงชื่อ ไม่แยกหน้า — ล้นหน้าให้ขึ้นหน้าใหม่ทั้งก้อน */}
           <View wrap={false}>
