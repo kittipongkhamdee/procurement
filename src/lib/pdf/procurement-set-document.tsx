@@ -290,7 +290,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
   const schoolCore = school.replace(/^โรงเรียน/, "");
   const v = d.vendor;
   const vendorName = v?.name ?? "..............................";
-  const keep = [schoolCore, ...(v?.name ?? "").split(/\s+/), v?.tambon, v?.amphoe, v?.province, d.inspector_name ?? ""].filter((x): x is string => !!x);
+  const keep = [schoolCore, ...(v?.name ?? "").split(/\s+/), v?.tambon, v?.amphoe, v?.province, d.inspector_name ?? "", "เล่มที่", "เลขที่", "ลงวันที่"].filter((x): x is string => !!x);
   const recordDate = formatThaiDate(d.record_date);
   const deliveryDate = formatThaiDate(d.delivery_date);
   // วันแต่ละขั้น ไม่กรอก = ใช้วันที่บันทึกข้อความ (ผู้ใช้กำหนด)
@@ -354,7 +354,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
       })
     : [];
   const receiptPhrase = (r: { type: string | null; book: string | null; no: string | null; date: string | null; amount?: number | null }) =>
-    `${r.type?.trim() || "ใบเสร็จรับเงิน"} เล่มที่ ${r.book ?? "......"} เลขที่ ${r.no ?? "......"} ลงวันที่ ${r.date ? formatThaiDate(r.date) : "......"}`;
+    `${r.type?.trim() || "ใบเสร็จรับเงิน"}${r.book?.trim() ? ` เล่มที่ ${r.book.trim()}` : ""} เลขที่ ${r.no ?? "......"} ลงวันที่ ${r.date ? formatThaiDate(r.date) : "......"}`;
   // ใบเสร็จทั้งหมดของร้านที่ seq (ใบแรก + ใบเพิ่มเติม) เรียงตามลำดับ
   const receiptsOf = (seq: number, first: Rcpt): Rcpt[] => [
     first,
@@ -1007,7 +1007,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
               </View>
               <Para
                 keep={keep}
-                text={`จำนวนเงินตาม${rType} เล่มที่ ${rBook ?? "......"} เลขที่ ${rNo ?? "......"} ลงวันที่ ${rDate ? formatThaiDate(rDate) : "......"}${g ? ` ของ ${g.vendor?.name ?? "......"}` : ""}${isLoan ? ` เป็นจำนวนเงิน ${payAmount} บาท ${payText}` : ""}`}
+                text={`จำนวนเงินตาม${rType}${rBook?.trim() ? ` เล่มที่ ${rBook.trim()}` : ""} เลขที่ ${rNo ?? "......"} ลงวันที่ ${rDate ? formatThaiDate(rDate) : "......"}${g ? ` ของ ${g.vendor?.name ?? "......"}` : ""}${isLoan ? ` เป็นจำนวนเงิน ${payAmount} บาท ${payText}` : ""}`}
               />
               {!isLoan && (
               <Para
