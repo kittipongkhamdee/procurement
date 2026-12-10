@@ -1,6 +1,6 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatBaht, formatThaiDate } from "@/lib/thai";
-import { registerNote, shortThaiDate } from "@/lib/procurement-register";
+import { registerNote, shortThaiDate, WITHHOLDING_CHECK_TEXT } from "@/lib/procurement-register";
 import type { ProcurementRegisterRow } from "@/lib/procurement-register";
 import { registerThSarabunFont, t } from "./thai-pdf";
 import { wrapByWidth } from "./thai-measure";
@@ -28,14 +28,16 @@ const KEEP = ["ประเภท", "เฉพาะ", "เจาะจง", "�
 // คอลัมน์ตามแบบทะเบียนคุมการจัดซื้อจัดจ้างที่ผู้ใช้ให้มา (A4 แนวนอน กว้างใช้งานได้ ~786pt)
 const COLS = [
   { key: "no", label: "ที่", width: 26, align: "center" as const },
-  { key: "date", label: "วันที่", width: 62, align: "center" as const },
-  { key: "docNo", label: "เลขที่", width: 86, align: "center" as const, wrap: true },
+  { key: "date", label: "วันที่", width: 58, align: "center" as const },
+  { key: "docNo", label: "เลขที่", width: 80, align: "center" as const, wrap: true },
   { key: "category", label: "ประเภท", width: 52, align: "center" as const },
-  { key: "item", label: "รายการซื้อ / จ้าง", width: 174, wrap: true },
-  { key: "vendor", label: "ผู้ขาย / ผู้รับจ้าง", width: 150, wrap: true },
-  { key: "amount", label: "จำนวนเงิน", width: 72, align: "right" as const },
-  { key: "inspected", label: "วัน\nตรวจรับ", width: 64, align: "center" as const, wrap: true },
-  { key: "note", label: "หมายเหตุ", width: 100, wrap: true },
+  { key: "item", label: "รายการซื้อ / จ้าง", width: 128, wrap: true },
+  { key: "vendor", label: "ผู้ขาย / ผู้รับจ้าง", width: 108, wrap: true },
+  { key: "amount", label: "จำนวนเงิน", width: 70, align: "right" as const },
+  { key: "wht", label: "ภาษีหัก\nณ ที่จ่าย", width: 60, align: "right" as const, wrap: true },
+  { key: "net", label: "ยอดจ่าย\nสุทธิ", width: 70, align: "right" as const, wrap: true },
+  { key: "inspected", label: "วัน\nตรวจรับ", width: 58, align: "center" as const, wrap: true },
+  { key: "note", label: "หมายเหตุ", width: 74, wrap: true },
 ];
 
 export function ProcurementRegisterDocument({
@@ -83,6 +85,8 @@ export function ProcurementRegisterDocument({
               item: r.item_name ?? "-",
               vendor: r.vendor_name ?? "-",
               amount: formatBaht(r.amount),
+              wht: r.withholding > 0 ? `${formatBaht(r.withholding)}${r.withholding_check ? "*" : ""}` : r.withholding_check ? "-*" : "-",
+              net: formatBaht(r.net),
               inspected: r.inspected_date ? shortThaiDate(r.inspected_date) : "—",
               note: registerNote(r),
             };
@@ -112,6 +116,7 @@ export function ProcurementRegisterDocument({
             </View>
           )}
         </View>
+        {rows.some((r) => r.withholding_check) && <Text style={{ fontSize: 13, marginTop: 2 }}>{t(`* ${WITHHOLDING_CHECK_TEXT}`)}</Text>}
         <Text
           style={{ position: "absolute", bottom: 14, right: 28, fontSize: 12, color: "#64748b" }}
           render={({ pageNumber, totalPages }) => `หน้า ${pageNumber}/${totalPages}`}

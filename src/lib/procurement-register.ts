@@ -35,6 +35,8 @@ export type ProcurementRegisterRow = {
   net: number;
   /** ประเภทผู้รับเงิน (null = ยังไม่ระบุ / ไม่ทราบ เช่นรายงาน ว 119 และเร่งด่วนที่ระบุผู้ขายเป็นข้อความ) */
   vendor_kind?: VendorKind;
+  /** ยอด 500–9,999 บาทและยังไม่ระบุประเภทผู้รับเงิน — ถ้าเป็นนิติบุคคลต้องหักภาษี ณ ที่จ่ายด้วย (ควรตรวจ) */
+  withholding_check?: boolean;
   status: string;
   report_date: string | null;
   egp_no: string | null;
@@ -83,6 +85,9 @@ function stepStatus(r: { doc_type: string; order_date: string | null; inspected_
   if (r.order_date) return `สั่ง${r.doc_type}แล้ว`;
   return `รายงานขอ${r.doc_type}`;
 }
+
+/** ข้อความเตือนเรื่องประเภทผู้รับเงินที่ยังไม่ระบุ (ภาษีหัก ณ ที่จ่ายของนิติบุคคลเริ่มที่ 500 บาท) */
+export const WITHHOLDING_CHECK_TEXT = "ยอด 500–9,999 บาท และยังไม่ระบุประเภทผู้รับเงิน — ถ้าเป็นนิติบุคคลต้องหักภาษี ณ ที่จ่าย 1% (ระบุที่เมนูข้อมูลผู้ขาย/ผู้รับจ้าง)";
 
 /** หมายเหตุ — ใช้กับกรณีอื่นๆ (ประเภทแยกคอลัมน์แล้ว) */
 export function registerNote(r: ProcurementRegisterRow) {
@@ -146,7 +151,7 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
   if (error) throw new Error(error.message);
   const approvalNo = new Map((approvals ?? []).map((a) => [a.id, a.doc_number]));
   const projectName = new Map((projects ?? []).map((p) => [p.id, p.name]));
-  const extra = (amount: number) => ({ withholding: withholdingTax(amount), net: Math.round((amount - withholdingTax(amount)) * 100) / 100 });
+  const extra = (amount: number) => ({ withholding: withholdingTax(amount), net: Math.round((amount - withholdingTax(amount)) * 100) / 100, withholding_check: withholdingNeedsVendorKind(amount, null) });
   const w119Rows: ProcurementRegisterRow[] = (w119 ?? []).map((r) => {
     const items = (r.proc_w119_items as unknown as { name: string; vendor: string | null }[] | null) ?? [];
     const amount = Number(r.amount);
@@ -210,6 +215,7 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
     item_name: r.item_name,
     vendor_name: (r.proc_vendors as unknown as { name: string; vendor_kind: string | null } | null)?.name ?? null,
     vendor_kind: parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind),
+    withholding_check: withholdingNeedsVendorKind(Number(r.amount), parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind)),
     approval_no: (r.proc_approvals as unknown as { doc_number: string | null } | null)?.doc_number ?? null,
     project_name: (r.plan_projects as unknown as { name: string } | null)?.name ?? null,
     amount: Number(r.amount),

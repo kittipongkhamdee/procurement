@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatThaiDate } from "@/lib/thai";
-import { applyRegisterFilter, fetchProcurementRegister, REGISTER_CATEGORIES, REGISTER_PAGE, registerNote, shortThaiDate, type ProcurementRegisterRow } from "@/lib/procurement-register";
+import { applyRegisterFilter, fetchProcurementRegister, REGISTER_CATEGORIES, REGISTER_PAGE, registerNote, shortThaiDate, WITHHOLDING_CHECK_TEXT, type ProcurementRegisterRow } from "@/lib/procurement-register";
 import { PageLoadingSkeleton } from "@/components/loading-skeleton";
 import { ExcelFileIcon, PrinterIcon, SearchIcon } from "@/components/icons";
 
@@ -33,6 +33,8 @@ export default function ProcurementRegisterPage() {
 
   const filtered = useMemo(() => applyRegisterFilter(data?.rows ?? [], { type, q: query }), [data, type, query]);
   const total = filtered.reduce((s, r) => s + r.amount, 0);
+  const totalWithholding = filtered.reduce((s, r) => s + r.withholding, 0);
+  const hasWithholdingCheck = filtered.some((r) => r.withholding_check);
   const exportQuery = new URLSearchParams(Object.entries({ type, q: query.trim() }).filter(([, v]) => v)).toString();
 
   return (
@@ -67,6 +69,12 @@ export default function ProcurementRegisterPage() {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-slate-500">
               {filtered.length} รายการ · รวม <span className="font-semibold text-slate-800">{formatBaht(total)}</span> บาท
+              {totalWithholding > 0 && (
+                <>
+                  {" "}
+                  · ภาษีหัก ณ ที่จ่ายรวม <span className="font-semibold text-slate-800">{formatBaht(totalWithholding)}</span> บาท
+                </>
+              )}
             </p>
             <div className="flex gap-2">
               <a href={`/supplies/procurement-register/pdf?${exportQuery}`} target="_blank" rel="noopener" className="btn-secondary btn-sm">
@@ -103,6 +111,8 @@ export default function ProcurementRegisterPage() {
                     <span className="text-sm font-semibold text-slate-900">
                       {formatBaht(r.amount)} บาท
                     </span>
+                    {r.withholding > 0 && <span className="text-xs text-slate-500">หักภาษี {formatBaht(r.withholding)} · จ่ายสุทธิ {formatBaht(r.net)}</span>}
+                    {r.withholding_check && <span className="text-xs text-amber-600" title={WITHHOLDING_CHECK_TEXT}>* ตรวจประเภทผู้รับเงิน</span>}
                     <Link href={REGISTER_PAGE[r.category]} className="btn-secondary btn-sm">
                       ไปหน้า{r.category}
                     </Link>
@@ -121,6 +131,8 @@ export default function ProcurementRegisterPage() {
                   <th>รายการซื้อ / จ้าง</th>
                   <th>ผู้ขาย / ผู้รับจ้าง</th>
                   <th className="text-right">จำนวนเงิน</th>
+                  <th className="text-right">ภาษีหัก ณ ที่จ่าย</th>
+                  <th className="text-right">ยอดจ่ายสุทธิ</th>
                   <th>วันตรวจรับ</th>
                   <th>หมายเหตุ</th>
                 </tr>
@@ -139,13 +151,22 @@ export default function ProcurementRegisterPage() {
                     </td>
                     <td>{r.vendor_name ?? "-"}</td>
                     <td className="text-right font-semibold text-slate-900">{formatBaht(r.amount)}</td>
+                    <td className="whitespace-nowrap text-right">
+                      {r.withholding > 0 ? formatBaht(r.withholding) : "-"}
+                      {r.withholding_check && (
+                        <span className="ml-1 cursor-help text-amber-600" title={WITHHOLDING_CHECK_TEXT}>
+                          *
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap text-right">{formatBaht(r.net)}</td>
                     <td className="whitespace-nowrap">{r.inspected_date ? shortThaiDate(r.inspected_date) : "—"}</td>
                     <td>{registerNote(r)}</td>
                   </tr>
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="table-empty">
+                    <td colSpan={10} className="table-empty">
                       ไม่พบรายการ
                     </td>
                   </tr>
@@ -153,6 +174,7 @@ export default function ProcurementRegisterPage() {
               </tbody>
             </table>
           </div>
+          {hasWithholdingCheck && <p className="mt-2 text-xs text-amber-700">* {WITHHOLDING_CHECK_TEXT}</p>}
         </>
       )}
     </div>

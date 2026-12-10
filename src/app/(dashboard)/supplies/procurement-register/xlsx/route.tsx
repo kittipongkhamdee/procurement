@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buildExcelBuffer } from "@/lib/excel";
 import { contentDisposition } from "@/lib/http";
 import { formatThaiDate } from "@/lib/thai";
-import { applyRegisterFilter, fetchProcurementRegister, filterFromSearchParams, registerNote } from "@/lib/procurement-register";
+import { applyRegisterFilter, fetchProcurementRegister, filterFromSearchParams, registerNote, WITHHOLDING_CHECK_TEXT } from "@/lib/procurement-register";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -19,10 +19,13 @@ export async function GET(request: Request) {
       { header: "รายการซื้อ / จ้าง", key: "item", width: 40 },
       { header: "ผู้ขาย / ผู้รับจ้าง", key: "vendor", width: 30 },
       { header: "จำนวนเงิน", key: "amount", width: 14, numFmt: "#,##0.00" },
+      { header: "ภาษีหัก ณ ที่จ่าย", key: "withholding", width: 14, numFmt: "#,##0.00" },
+      { header: "ยอดจ่ายสุทธิ", key: "net", width: 14, numFmt: "#,##0.00" },
       { header: "วันตรวจรับ", key: "inspected", width: 18 },
       { header: "หมายเหตุ", key: "note", width: 24 },
       { header: "โครงการ", key: "project", width: 36 },
       { header: "บันทึกขออนุมัติ", key: "approval", width: 14 },
+      { header: "ข้อสังเกตภาษีหัก ณ ที่จ่าย", key: "whtCheck", width: 40 },
     ],
     filtered.map((r, i) => ({
       no: i + 1,
@@ -32,10 +35,13 @@ export async function GET(request: Request) {
       item: r.item_name ?? "-",
       vendor: r.vendor_name ?? "-",
       amount: r.amount,
+      withholding: r.withholding,
+      net: r.net,
       inspected: r.inspected_date ? formatThaiDate(r.inspected_date) : "-",
       note: registerNote(r),
       project: r.project_name ?? "-",
       approval: r.approval_no ?? "-",
+      whtCheck: r.withholding_check ? WITHHOLDING_CHECK_TEXT : "",
     })),
   );
   return new NextResponse(new Uint8Array(buffer), {
