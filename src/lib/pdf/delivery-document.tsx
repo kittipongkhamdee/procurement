@@ -5,6 +5,7 @@ import { registerSarabunFont, t } from "./thai-pdf";
 import { MemoHeader } from "./approval-document";
 import { wrapByWidth as wrapWith } from "./thai-measure";
 import { SignBody } from "./sign-block";
+import { PaymentReceiptPage } from "./payment-receipt";
 
 // ชุดเอกสารส่งมอบงานตามสัญญา ๔ หน้า (ตามแบบที่โรงเรียนใช้): ใบส่งมอบงาน, ใบตรวจรับพัสดุ (ระเบียบฯ ข้อ ๑๗๕),
 // บันทึกข้อความรายงานผลการตรวจรับพัสดุและขออนุมัติเบิกจ่ายเงิน, ใบสำคัญรับเงิน
@@ -225,50 +226,16 @@ export function DeliveryDocument({ data: d }: { data: DeliveryPdfData }) {
         </View>
       </Page>
 
-      {/* ๔. ใบสำคัญรับเงิน */}
-      <Page size="A4" style={[styles.page, { paddingTop: 2.5 * CM }]}>
-        <Text style={styles.title}>{t("ใบสำคัญรับเงิน")}</Text>
-        <View style={[styles.right, styles.gap]}>
-          {(() => {
-            // "เขียนที่ <โรงเรียน> เลขที่ .. หมู่ที่ .." บรรทัดแรก แล้วขึ้นบรรทัดใหม่ที่ "ตำบล..."
-            const addr = d.school_address ?? "";
-            const cut = addr.search(/ตำบล|แขวง/);
-            const head = cut > 0 ? addr.slice(0, cut).trim() : "";
-            const tail = cut > 0 ? addr.slice(cut).trim() : addr;
-            return (
-              <>
-                <Text>{t(`เขียนที่ ${d.school_name}${head ? ` ${head}` : ""}`)}</Text>
-                {tail ? <Text>{t(tail)}</Text> : null}
-              </>
-            );
-          })()}
-        </View>
-        <Text style={[styles.gap, { marginLeft: CONTENT_W / 2 - 40 }]}>{t("วันที่............เดือน...........................พ.ศ.............")}</Text>
-        <Para keep={keep} text={`ข้าพเจ้า ${d.vendor_name} ${address}${phone} ได้รับเงินจาก${d.school_name} ดังรายการต่อไปนี้`} />
-        <View style={{ borderWidth: 0.8, marginTop: 4 }}>
-          <View style={{ flexDirection: "row", borderBottomWidth: 0.8 }}>
-            <Text style={[styles.bold, { width: 60, textAlign: "center", borderRightWidth: 0.8, padding: 3 }]}>{t("ลำดับที่")}</Text>
-            <Text style={[styles.bold, { flex: 1, textAlign: "center", borderRightWidth: 0.8, padding: 3 }]}>{t("รายการ")}</Text>
-            <Text style={[styles.bold, { width: 100, textAlign: "center", padding: 3 }]}>{t("จำนวนเงิน")}</Text>
-          </View>
-          <View style={{ flexDirection: "row", borderBottomWidth: 0.8, minHeight: 60 }}>
-            <Text style={{ width: 60, textAlign: "center", borderRightWidth: 0.8, padding: 3 }}>1.</Text>
-            <View style={{ flex: 1, borderRightWidth: 0.8, padding: 3 }}>
-              {wrap(`ค่า${work.replace(/^จ้าง/, "จ้าง")} ประจำเดือน ${month}`, FS, CONTENT_W - 160 - 6 - SLACK, CONTENT_W - 160 - 6 - SLACK, keep).map((l, i) => (
-                <Text key={i}>{t(l)}</Text>
-              ))}
-            </View>
-            <Text style={{ width: 100, textAlign: "right", padding: 3 }}>{amount}</Text>
-          </View>
-          <View style={{ flexDirection: "row", borderBottomWidth: 0.8 }}>
-            <Text style={[styles.bold, { flex: 1, textAlign: "right", borderRightWidth: 0.8, padding: 3 }]}>{t("รวมเงิน")}</Text>
-            <Text style={[styles.bold, { width: 100, textAlign: "right", padding: 3 }]}>{amount}</Text>
-          </View>
-          <Text style={{ padding: 3, textAlign: "center" }}>{t(`(ตัวอักษร) ${amountText}`)}</Text>
-        </View>
-        <Sign role="ผู้รับเงิน" name={d.vendor_name} marginTop={24} />
-        <Sign role="ผู้จ่ายเงิน" name={d.finance_officer} marginTop={14} />
-      </Page>
+      {/* ๔. ใบสำคัญรับเงิน (แบบของโรงเรียน — ใช้ร่วมกับชุดจัดจ้าง) */}
+      <PaymentReceiptPage
+        data={{
+          school_name: d.school_name,
+          school_address: d.school_address,
+          payee: { name: d.vendor_name, house_no: d.house_no, moo: d.moo, tambon: d.tambon, amphoe: d.amphoe, province: d.province },
+          items: [{ label: `ค่า${work} ประจำเดือน ${month}`, amount: d.amount }],
+          payer_name: d.finance_officer,
+        }}
+      />
     </Document>
   );
 }

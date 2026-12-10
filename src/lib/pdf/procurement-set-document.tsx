@@ -9,6 +9,7 @@ import { parseVendorKind, withholdingNeedsVendorKind, withholdingTax } from "@/l
 import { RequisitionPage } from "./requisition-document";
 import { measureText as measureWith, wrapByWidth as wrapWith } from "./thai-measure";
 import { SignBody } from "./sign-block";
+import { PaymentReceiptPage } from "./payment-receipt";
 
 // ชุดเอกสารงานซื้อ / งานจ้าง (วิธีเฉพาะเจาะจง) ๘ แผ่น ตามแบบที่โรงเรียนใช้ (เช่น ชุดซื้อเสารั้ว 81/2569):
 //  1 บันทึกรายงานขอซื้อ/ขอจ้าง  2 รายละเอียดแนบท้ายบันทึก  3 ใบเสนอราคา  4 บันทึกรายงานผลการพิจารณาและขออนุมัติสั่งซื้อ/สั่งจ้าง
@@ -1072,6 +1073,21 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
             </Page>
           );
         })}
+      {show("payment_receipt") && (
+        <PaymentReceiptPage
+          data={{
+            school_name: school,
+            school_address: d.school_address,
+            payee: { name: v?.name ?? null, house_no: v?.house_no, moo: v?.moo, tambon: v?.tambon, amphoe: v?.amphoe, province: v?.province },
+            items:
+              Math.abs(itemsSum - d.amount) < 0.005 && d.items.some((i) => i.name)
+                ? d.items.filter((i) => i.name).map((i) => ({ label: i.name ?? "", amount: i.total ?? (i.qty ?? 0) * (i.unit_price ?? 0) }))
+                : [{ label: d.item_name, amount: d.amount }],
+            total: d.amount,
+            payer_name: officer,
+          }}
+        />
+      )}
       {show("requisition") && (
         <RequisitionPage
           data={{
