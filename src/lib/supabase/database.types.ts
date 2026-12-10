@@ -3593,6 +3593,7 @@ export type Database = {
       proc_vendors: {
         Row: {
           vat_registered: boolean | null
+          vendor_kind: string | null
           amphoe: string | null
           created_at: string
           house_no: string | null
@@ -3608,6 +3609,7 @@ export type Database = {
         }
         Insert: {
           vat_registered?: boolean | null
+          vendor_kind?: string | null
           amphoe?: string | null
           created_at?: string
           house_no?: string | null
@@ -3623,6 +3625,7 @@ export type Database = {
         }
         Update: {
           vat_registered?: boolean | null
+          vendor_kind?: string | null
           amphoe?: string | null
           created_at?: string
           house_no?: string | null

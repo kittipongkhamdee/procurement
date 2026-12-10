@@ -17,6 +17,7 @@ export async function createVendor(formData: FormData): Promise<{ error?: string
     zipcode: String(formData.get("zipcode") ?? "") || null,
     phone: String(formData.get("phone") ?? "") || null,
     vat_registered: parseVat(formData.get("vat_registered")),
+    vendor_kind: parseKind(formData.get("vendor_kind")),
   });
 
   // RLS blocks this for non-staff roles (teacher/director) — expected, not a bug
@@ -24,6 +25,11 @@ export async function createVendor(formData: FormData): Promise<{ error?: string
   if (error) return { error: error.message.includes("row-level") ? "ไม่มีสิทธิ์เพิ่มร้านค้า" : error.message };
   revalidatePath("/vendors");
   return {};
+}
+
+/** ประเภทผู้รับเงิน (ใช้คำนวณภาษีหัก ณ ที่จ่าย): บุคคลธรรมดา / นิติบุคคล / ไม่ระบุ */
+function parseKind(v: FormDataEntryValue | null): "person" | "company" | null {
+  return v === "person" ? "person" : v === "company" ? "company" : null;
 }
 
 function parseVat(v: FormDataEntryValue | null): boolean | null {
@@ -36,6 +42,17 @@ export async function setVendorVat(id: string, value: "yes" | "no" | ""): Promis
   const { error } = await supabase.from("proc_vendors").update({ vat_registered: parseVat(value) }).eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/vendors");
+  return {};
+}
+
+/** ประเภทผู้รับเงินของร้าน — ใช้กำหนดเกณฑ์ภาษีหัก ณ ที่จ่ายในทะเบียนคุมการจัดซื้อจัดจ้าง */
+export async function setVendorKind(id: string, value: "person" | "company" | ""): Promise<{ error?: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("proc_vendors").update({ vendor_kind: parseKind(value) }).eq("id", id).select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: "บันทึกไม่สำเร็จ (ไม่มีสิทธิ์แก้ไข หรือไม่พบร้านค้า)" };
+  revalidatePath("/vendors");
+  revalidatePath("/supplies/procurement-register");
   return {};
 }
 

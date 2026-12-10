@@ -33,6 +33,8 @@ export type ProcurementRegisterRow = {
   /** หักภาษี ณ ที่จ่าย 1% (ไม่รวม VAT 7%) เมื่อจ่ายครั้งละตั้งแต่ 10,000 บาท — ต่ำกว่านั้น 0 */
   withholding: number;
   net: number;
+  /** ประเภทผู้รับเงิน (null = ยังไม่ระบุ / ไม่ทราบ เช่นรายงาน ว 119 และเร่งด่วนที่ระบุผู้ขายเป็นข้อความ) */
+  vendor_kind?: VendorKind;
   status: string;
   report_date: string | null;
   egp_no: string | null;
@@ -49,11 +51,29 @@ export function shortThaiDate(iso: string | null | undefined): string {
   return `${d} ${SHORT_MONTHS[m]} ${String(y + 543).slice(-2)}`;
 }
 
-/** ภาษีหัก ณ ที่จ่าย 1% ของยอดก่อน VAT เมื่อจ่ายตั้งแต่ 10,000 บาทขึ้นไป (ส่วนราชการ)
+/** ประเภทผู้รับเงิน: person = บุคคลธรรมดา, company = นิติบุคคล, null = ยังไม่ระบุ */
+export type VendorKind = "person" | "company" | null;
+
+/** เกณฑ์ยอดจ่ายขั้นต่ำที่ต้องหักภาษี ณ ที่จ่าย 1% (ตามที่ผู้ใช้กำหนด — ควรให้เจ้าหน้าที่การเงินยืนยันกับกฎกรมสรรพากร)
+ *  บุคคลธรรมดา = 10,000 บาท (ม.50(4)) · นิติบุคคล = 500 บาท (ม.69 ทวิ) · ยังไม่ระบุ = ใช้เกณฑ์ 10,000 บาทเดิมไปก่อน */
+export const WHT_MIN_PERSON = 10000;
+export const WHT_MIN_COMPANY = 500;
+
+export function parseVendorKind(v: unknown): VendorKind {
+  return v === "person" || v === "company" ? v : null;
+}
+
+/** ภาษีหัก ณ ที่จ่าย 1% ของยอดก่อน VAT เมื่อยอดจ่ายถึงเกณฑ์ตามประเภทผู้รับเงิน
  *  ร้านไม่จด VAT (vat_type "none") ฐานภาษี = ยอดจ่ายทั้งจำนวน ไม่ต้องถอด 7% */
-export function withholdingTax(amount: number, vatType: string = "include"): number {
+export function withholdingTax(amount: number, vatType: string = "include", kind: VendorKind = null): number {
   const base = vatType === "none" ? amount : amount / 1.07;
-  return amount >= 10000 ? Math.round(base * 0.01 * 100) / 100 : 0;
+  const min = kind === "company" ? WHT_MIN_COMPANY : WHT_MIN_PERSON;
+  return amount >= min ? Math.round(base * 0.01 * 100) / 100 : 0;
+}
+
+/** ยอดอยู่ในช่วงที่ผลต่างตามประเภท (500–9,999) แต่ยังไม่ระบุประเภทผู้รับเงิน — ถ้าเป็นนิติบุคคลต้องหักด้วย */
+export function withholdingNeedsVendorKind(amount: number, kind: VendorKind): boolean {
+  return kind === null && amount >= WHT_MIN_COMPANY && amount < WHT_MIN_PERSON;
 }
 
 /** สถานะตามขั้นตอนล่าสุดที่บันทึกวันไว้ */
@@ -99,7 +119,7 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
   let query = supabase
     .from("proc_purchase_requests")
     .select(
-      "id, doc_type, doc_no, record_date, order_date, inspected_date, report_date, egp_no, register_note, method, item_name, amount, vat_type, proc_vendors(name), proc_approvals(doc_number), plan_projects(name), proc_purchase_photos(id)",
+      "id, doc_type, doc_no, record_date, order_date, inspected_date, report_date, egp_no, register_note, method, item_name, amount, vat_type, proc_vendors(name, vendor_kind), proc_approvals(doc_number), plan_projects(name), proc_purchase_photos(id)",
     );
   if (current) {
     const ce = current.year - 543;
@@ -188,7 +208,8 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
     order_date: r.order_date,
     inspected_date: r.inspected_date,
     item_name: r.item_name,
-    vendor_name: (r.proc_vendors as unknown as { name: string } | null)?.name ?? null,
+    vendor_name: (r.proc_vendors as unknown as { name: string; vendor_kind: string | null } | null)?.name ?? null,
+    vendor_kind: parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind),
     approval_no: (r.proc_approvals as unknown as { doc_number: string | null } | null)?.doc_number ?? null,
     project_name: (r.plan_projects as unknown as { name: string } | null)?.name ?? null,
     amount: Number(r.amount),
@@ -197,8 +218,11 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
     egp_no: r.egp_no,
     register_note: r.register_note,
     method: r.method,
-    withholding: withholdingTax(Number(r.amount), r.vat_type),
-    net: Math.round((Number(r.amount) - withholdingTax(Number(r.amount), r.vat_type)) * 100) / 100,
+    withholding: withholdingTax(Number(r.amount), r.vat_type, parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind)),
+    net:
+      Math.round(
+        (Number(r.amount) - withholdingTax(Number(r.amount), r.vat_type, parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind))) * 100,
+      ) / 100,
     status: stepStatus(r),
   }));
   const rows = [...purchaseRows, ...w119Rows, ...urgentRows];

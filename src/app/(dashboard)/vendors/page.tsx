@@ -11,7 +11,7 @@ import { confirmDelete, errorMessage, toastError, toastSuccess } from "@/lib/swa
 import { PageLoadingSkeleton } from "@/components/loading-skeleton";
 import { ThaiAddressInput } from "@/components/thai-address-input";
 import type { Tables } from "@/lib/supabase/database.types";
-import { createVendor, deleteVendor, setVendorVat } from "./actions";
+import { createVendor, deleteVendor, setVendorKind, setVendorVat } from "./actions";
 
 type Vendor = Tables<"proc_vendors">;
 
@@ -86,6 +86,11 @@ export default function VendorsPage() {
           <input name="phone" placeholder="โทรศัพท์" className="input" />
           <input name="house_no" placeholder="เลขที่" className="input" />
           <input name="moo" placeholder="หมู่ที่" className="input" />
+          <select name="vendor_kind" defaultValue="" className="input" aria-label="ประเภทผู้รับเงิน">
+            <option value="">ประเภทผู้รับเงิน: ไม่ระบุ</option>
+            <option value="person">บุคคลธรรมดา</option>
+            <option value="company">นิติบุคคล</option>
+          </select>
           <select name="vat_registered" defaultValue="" className="input">
             <option value="">ภาษีมูลค่าเพิ่ม: ไม่ระบุ</option>
             <option value="yes">จดทะเบียนภาษีมูลค่าเพิ่ม</option>
@@ -111,6 +116,7 @@ export default function VendorsPage() {
               <tr>
                 <th>ชื่อผู้ขาย/ร้านค้า</th>
                 <th>เลขประจำตัวผู้เสียภาษี</th>
+                <th>ประเภทผู้รับเงิน</th>
                 <th>ภาษีมูลค่าเพิ่ม</th>
                 <th>ที่อยู่</th>
                 <th>โทรศัพท์</th>
@@ -122,6 +128,21 @@ export default function VendorsPage() {
                 <tr key={v.id}>
                   <td className="font-medium text-slate-900">{v.name}</td>
                   <td>{v.tax_id ?? "-"}</td>
+                  <td>
+                    <select
+                      defaultValue={v.vendor_kind === "person" || v.vendor_kind === "company" ? v.vendor_kind : ""}
+                      onChange={async (e) => {
+                        const res = await setVendorKind(v.id, e.target.value as "person" | "company" | "");
+                        await (res.error ? toastError(res.error) : toastSuccess("บันทึกประเภทผู้รับเงินแล้ว"));
+                      }}
+                      className="input py-1 text-sm"
+                      aria-label="ประเภทผู้รับเงิน"
+                    >
+                      <option value="">ไม่ระบุ</option>
+                      <option value="person">บุคคลธรรมดา</option>
+                      <option value="company">นิติบุคคล</option>
+                    </select>
+                  </td>
                   <td>
                     <select
                       defaultValue={v.vat_registered === true ? "yes" : v.vat_registered === false ? "no" : ""}
@@ -155,7 +176,7 @@ export default function VendorsPage() {
               ))}
               {vendors.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="table-empty">
+                  <td colSpan={7} className="table-empty">
                     ยังไม่มีข้อมูล
                   </td>
                 </tr>
