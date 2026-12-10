@@ -379,17 +379,6 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
   const isLoan = d.funding === "loan";
   const receiptsPhrase = (list: Rcpt[]) => list.map((r) => receiptPhrase(r)).join(" และ ");
   const firstOfVendor1: Rcpt = { type: d.receipt_type ?? null, book: d.receipt_book, no: d.receipt_no, date: d.receipt_date, amount: d.receipt_amount ?? null };
-  // ว 804: ภาษีหัก ณ ที่จ่ายของแต่ละร้านที่ระบุประเภทผู้รับเงินแล้ว (ฐานยอดของร้านนั้น) — ไม่ระบุ/ไม่ถึงเกณฑ์ = ไม่แสดง
-  const w804Wht: { seq: number; amount: number }[] =
-    d.method === "w804"
-      ? (multiVendor ? vendorGroups.map((g) => ({ seq: g.seq, vendor: g.vendor, base: g.sum })) : [{ seq: 1, vendor: d.vendor, base: d.amount }])
-          .map((g) => {
-            const k = parseVendorKind(g.vendor?.vendor_kind);
-            return { seq: g.seq, amount: k ? withholdingTax(g.base, d.vat_type ?? "include", k) : 0 };
-          })
-          .filter((x) => x.amount > 0)
-      : [];
-  const w804WhtTotal = Math.round(w804Wht.reduce((a, x) => a + x.amount, 0) * 100) / 100;
   const L = PAGE_W / 2 - PAD_LEFT;
   // ผู้ลงนามสั่งซื้อ/สั่งจ้าง เลือกได้ระหว่างหัวหน้าเจ้าหน้าที่ (ค่าเริ่มต้น) กับผู้อำนวยการโรงเรียน
   const orderer =
@@ -969,13 +958,6 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
             footer={<Text style={{ fontSize: FS_SMALL }}>{t(vatType === "none" ? "**ซึ่งเป็นราคาที่รวมค่าใช้จ่ายทั้งปวงไว้แล้ว" : "**ซึ่งเป็นราคาที่รวมภาษีมูลค่าเพิ่มและค่าใช้จ่ายทั้งปวงไว้แล้วด้วย")}</Text>}
           />
             </>
-          )}
-          {w804Wht.length > 0 && (
-            <Text style={{ marginLeft: INDENT, marginBottom: 4 }}>
-              {t(
-                `${multiVendor ? w804Wht.map((x) => `ร้านค้าที่ ${x.seq} หักภาษี ณ ที่จ่าย ${formatBaht(x.amount)} บาท`).join(" · ") + " · รวม" : ""}หักภาษี ณ ที่จ่าย ${formatBaht(w804WhtTotal)} บาท คงเหลือจ่ายสุทธิ ${formatBaht(Math.round((d.amount - w804WhtTotal) * 100) / 100)} บาท`,
-              )}
-            </Text>
           )}
           {/* ย่อหน้าผลการจัดซื้อจนถึงส่วนลงชื่อ ไม่แยกหน้า — ล้นหน้าให้ขึ้นหน้าใหม่ทั้งก้อน */}
           <View wrap={false}>
