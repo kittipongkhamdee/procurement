@@ -77,9 +77,17 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
   const border = { borderBottomWidth: 0.6, borderBottomStyle: "dashed" as const };
   const cell = { paddingHorizontal: 3, paddingTop: 1, paddingBottom: 2 };
   const keep = [p.name ?? "", p.tambon ?? "", p.amphoe ?? "", p.province ?? "", d.school_name.replace(/^โรงเรียน/, "")].filter(Boolean);
-  const text =
-    `ข้าพเจ้า${p.name ? ` ${p.name} ` : dots(40)}อยู่บ้านเลขที่${p.house_no ? ` ${p.house_no} ` : dots(12)}หมู่ที่${p.moo ? ` ${p.moo} ` : dots(8)}${p.soi ? `ซอย${p.soi} ` : ""}ถนน${p.road ? `${p.road} ` : dots(20)}` +
-    `ตำบล${p.tambon ? `${p.tambon} ` : dots(20)}อำเภอ${p.amphoe ? `${p.amphoe} ` : dots(20)}จังหวัด${p.province ?? dots(24)}`;
+  // ช่องที่ไม่มีข้อมูลไม่แสดง (ไม่ทำเส้นจุดให้เขียนมือ) — ยกเว้นชื่อผู้รับเงินที่ต้องมีเสมอ
+  const addr = [
+    p.house_no ? `อยู่บ้านเลขที่ ${p.house_no}` : "",
+    p.moo ? `หมู่ที่ ${p.moo}` : "",
+    p.soi ? `ซอย${p.soi}` : "",
+    p.road ? `ถนน${p.road}` : "",
+    p.tambon ? `ตำบล${p.tambon}` : "",
+    p.amphoe ? `อำเภอ${p.amphoe}` : "",
+    p.province ? `จังหวัด${p.province}` : "",
+  ].filter(Boolean);
+  const text = `ข้าพเจ้า ${p.name ?? dots(40)}${addr.length ? ` ${addr.join(" ")}` : ""}`;
   return (
     <Page size="A4" style={{ fontFamily: FAMILY, fontSize: FS, lineHeight: 1.25, paddingTop: 2.5 * CM, paddingBottom: 1 * CM, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
       <Text style={{ fontSize: 20, fontWeight: "bold", textAlign: "center", marginBottom: 8 }}>{t("ใบสำคัญรับเงิน")}</Text>
