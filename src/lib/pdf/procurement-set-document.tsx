@@ -5,7 +5,7 @@ import { VAT_RATE } from "@/lib/vat";
 import { registerSarabunFont, t } from "./thai-pdf";
 import { MemoHeader } from "./approval-document";
 import { procurementSheets, W804_INLINE_MAX, type SheetKey } from "./procurement-sheets";
-import { parseVendorKind, withholdingTax } from "@/lib/procurement-register";
+import { parseVendorKind, withholdingNeedsVendorKind, withholdingTax } from "@/lib/procurement-register";
 import { RequisitionPage } from "./requisition-document";
 import { measureText as measureWith, wrapByWidth as wrapWith } from "./thai-measure";
 import { SignBody } from "./sign-block";
@@ -333,7 +333,10 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
   const payable = Math.round((d.amount - fineTotal) * 100) / 100;
   // ภาษีหัก ณ ที่จ่าย: คำนวณเมื่อร้านระบุประเภทผู้รับเงินแล้วเท่านั้น (บุคคลธรรมดา/นิติบุคคล ตามเกณฑ์ในทะเบียน) — ยังไม่ระบุ = คงช่องเขียนมือ ไม่เดา
   const whtKind = parseVendorKind(d.vendor?.vendor_kind);
-  const whtAmount = whtKind ? withholdingTax(d.amount, d.vat_type ?? "include", whtKind) : null;
+  // ไม่ระบุประเภท: ยอดตั้งแต่ 10,000 ต้องหักทั้งบุคคลธรรมดาและนิติบุคคล จึงคำนวณได้เลย; ช่วง 500–9,999 ต้องรู้ประเภท → เว้นช่องเขียนมือ
+  const whtAmount = withholdingNeedsVendorKind(d.amount, whtKind)
+    ? null
+    : withholdingTax(d.amount, d.vat_type ?? "include", whtKind);
   const payableNet = Math.round((payable - (whtAmount ?? 0)) * 100) / 100;
   const dash = (n: number) => (n > 0 ? formatBaht(n) : "-");
   const unit = `${school}${d.education_area ? `  ${d.education_area}` : ""}`;
