@@ -22,14 +22,13 @@ export async function buildDeliveryPdfData(supabase: Supabase, id: string): Prom
   const cid = d.contract_id as string | null;
   const [{ data: th }, { data: sh }] = cid
     ? await Promise.all([
-        supabase.from("proc_teacher_hire_contracts").select("hiree_id_card, house_no, moo, soi, tambon, amphoe, province, zipcode, phone").eq("register_contract_id", cid).maybeSingle(),
-        supabase.from("proc_service_hire_contracts").select("id_card, house_no, road, tambon, amphoe, province, zipcode, phone").eq("register_contract_id", cid).maybeSingle(),
+        supabase.from("proc_teacher_hire_contracts").select("house_no, moo, soi, tambon, amphoe, province, zipcode, phone").eq("register_contract_id", cid).maybeSingle(),
+        supabase.from("proc_service_hire_contracts").select("house_no, road, tambon, amphoe, province, zipcode, phone").eq("register_contract_id", cid).maybeSingle(),
       ])
     : [{ data: null }, { data: null }];
-  const src = th ? { ...th, id_card: th.hiree_id_card, road: null as string | null } : sh ? { ...sh, moo: null as string | null, soi: null as string | null } : null;
+  const src = th ? { ...th, road: null as string | null } : sh ? { ...sh, moo: null as string | null, soi: null as string | null } : null;
   const fill = (cur: string | null, alt: string | null | undefined) => (cur && cur.trim() ? cur : alt?.trim() || null);
   const addr = {
-    id_card: fill(c.id_card, src?.id_card),
     house_no: fill(c.house_no, src?.house_no),
     moo: fill(c.moo, src?.moo),
     road: src?.road?.trim() || null,

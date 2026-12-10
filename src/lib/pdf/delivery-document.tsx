@@ -127,7 +127,6 @@ function periodText(iso: string | null, fallbackDate: string) {
 
 function partyIntro(d: DeliveryPdfData) {
   const parts = [
-    d.id_card ? `เลขประจำตัวประชาชน ${d.id_card}` : "",
     d.house_no ? `บ้านเลขที่ ${d.house_no}` : "",
     d.moo ? `หมู่ที่ ${d.moo}` : "",
     d.tambon ? `ตำบล${d.tambon}` : "",
