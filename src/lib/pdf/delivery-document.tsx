@@ -52,6 +52,8 @@ export type DeliveryPdfData = {
   id_card: string | null;
   house_no: string | null;
   moo: string | null;
+  road?: string | null;
+  soi?: string | null;
   tambon: string | null;
   amphoe: string | null;
   province: string | null;
@@ -231,7 +233,7 @@ export function DeliveryDocument({ data: d }: { data: DeliveryPdfData }) {
         data={{
           school_name: d.school_name,
           school_address: d.school_address,
-          payee: { name: d.vendor_name, house_no: d.house_no, moo: d.moo, tambon: d.tambon, amphoe: d.amphoe, province: d.province },
+          payee: { name: d.vendor_name, house_no: d.house_no, moo: d.moo, road: d.road, soi: d.soi, tambon: d.tambon, amphoe: d.amphoe, province: d.province },
           items: [{ label: `ค่า${work} ประจำเดือน ${month}`, amount: d.amount }],
           payer_name: d.finance_officer,
         }}

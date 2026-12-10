@@ -27,6 +27,8 @@ export type PaymentReceiptData = {
     name: string | null;
     house_no?: string | null;
     moo?: string | null;
+    road?: string | null;
+    soi?: string | null;
     tambon?: string | null;
     amphoe?: string | null;
     province?: string | null;
@@ -76,7 +78,7 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
   const cell = { paddingHorizontal: 3, paddingTop: 1, paddingBottom: 2 };
   const keep = [p.name ?? "", p.tambon ?? "", p.amphoe ?? "", p.province ?? "", d.school_name.replace(/^โรงเรียน/, "")].filter(Boolean);
   const text =
-    `ข้าพเจ้า${p.name ? ` ${p.name} ` : dots(40)}อยู่บ้านเลขที่${p.house_no ? ` ${p.house_no} ` : dots(12)}หมู่ที่${p.moo ? ` ${p.moo} ` : dots(8)}ถนน${dots(20)}` +
+    `ข้าพเจ้า${p.name ? ` ${p.name} ` : dots(40)}อยู่บ้านเลขที่${p.house_no ? ` ${p.house_no} ` : dots(12)}หมู่ที่${p.moo ? ` ${p.moo} ` : dots(8)}${p.soi ? `ซอย${p.soi} ` : ""}ถนน${p.road ? `${p.road} ` : dots(20)}` +
     `ตำบล${p.tambon ? `${p.tambon} ` : dots(20)}อำเภอ${p.amphoe ? `${p.amphoe} ` : dots(20)}จังหวัด${p.province ?? dots(24)}`;
   return (
     <Page size="A4" style={{ fontFamily: FAMILY, fontSize: FS, lineHeight: 1.25, paddingTop: 2.5 * CM, paddingBottom: 1 * CM, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
