@@ -4,7 +4,7 @@ import { ProcurementSetDocument, type ProcurementSetData } from "./procurement-s
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-const SETTING_KEYS = ["approval_signer_director", "doc_signer_procurement_officer", "doc_signer_procurement_head", "school_phone"];
+const SETTING_KEYS = ["approval_signer_finance", "approval_signer_director", "doc_signer_procurement_officer", "doc_signer_procurement_head", "school_phone"];
 
 export async function buildProcurementSetData(supabase: Supabase, id: string): Promise<ProcurementSetData | null> {
   const { data: pr } = await supabase
@@ -73,6 +73,7 @@ export async function buildProcurementSetData(supabase: Supabase, id: string): P
     education_area: school?.education_area ?? null,
     procurement_officer: s.get("doc_signer_procurement_officer") ?? "นางสาวโสรดา  ศรีสุข",
     procurement_head: s.get("doc_signer_procurement_head") ?? "นายกิตติพงษ์   คำดี",
+    finance_officer: s.get("approval_signer_finance") ?? null,
     director: s.get("approval_signer_director") ?? null,
     method: pr.method === "w804" ? "w804" : "specific",
     receipt_type: pr.receipt_type,

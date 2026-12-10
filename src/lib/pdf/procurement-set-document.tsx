@@ -103,6 +103,8 @@ export type ProcurementSetData = {
   education_area: string | null;
   procurement_officer: string | null;
   procurement_head: string | null;
+  /** เจ้าหน้าที่การเงิน (ผู้ลงนามตามหน้าตั้งค่า) — ผู้จ่ายเงินในใบสำคัญรับเงิน */
+  finance_officer?: string | null;
   director: string | null;
   /** วิธีจัดซื้อ: specific = เฉพาะเจาะจงปกติ, w804 = ซื้อไม่เกิน 50,000 ตามหนังสือ ว 804 */
   method: "specific" | "w804";
@@ -1084,7 +1086,7 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
                 ? d.items.filter((i) => i.name).map((i) => ({ label: i.name ?? "", amount: i.total ?? (i.qty ?? 0) * (i.unit_price ?? 0) }))
                 : [{ label: d.item_name, amount: d.amount }],
             total: d.amount,
-            payer_name: officer,
+            payer_name: d.finance_officer ?? null,
           }}
         />
       )}
