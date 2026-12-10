@@ -96,7 +96,7 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
         {line1 ? <Text>{t(line1)}</Text> : null}
         {line2 ? <Text>{t(line2)}</Text> : null}
       </View>
-      <Text style={{ textAlign: "center", marginBottom: 8 }}>{t(`วันที่${dots(9)}เดือน${dots(25)}พ.ศ.${dots(13)}`)}</Text>
+      <Text style={{ marginLeft: PAGE_W / 2 - PAD_LEFT, marginBottom: 8 }}>{t(`วันที่${dots(9)}เดือน${dots(25)}พ.ศ.${dots(13)}`)}</Text>
       <PlainPara text={text} keep={keep} />
 
       <View style={{ borderWidth: 0.8, marginTop: 4 }}>
