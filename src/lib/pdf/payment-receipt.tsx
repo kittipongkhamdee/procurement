@@ -76,7 +76,7 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
   const col = { no: 52, baht: 78, sat: 40 };
   const border = { borderBottomWidth: 0.6, borderBottomStyle: "dashed" as const };
   const cell = { paddingHorizontal: 3, paddingTop: 1, paddingBottom: 2 };
-  const keep = [p.name ?? "", p.tambon ?? "", p.amphoe ?? "", p.province ?? "", d.school_name.replace(/^โรงเรียน/, "")].filter(Boolean);
+  const keep = [p.name ?? "", p.tambon ?? "", p.amphoe ?? "", p.province ?? "", d.school_name.replace(/^โรงเรียน/, ""), line1.split(" ")[0], line1.split(" ")[1], line2, "ได้รับเงินจาก"].filter((x): x is string => !!x);
   // ช่องที่ไม่มีข้อมูลไม่แสดง (ไม่ทำเส้นจุดให้เขียนมือ) — ยกเว้นชื่อผู้รับเงินที่ต้องมีเสมอ
   const addr = [
     p.house_no ? `อยู่บ้านเลขที่ ${p.house_no}` : "",
@@ -87,7 +87,7 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
     p.amphoe ? `อำเภอ${p.amphoe}` : "",
     p.province ? `จังหวัด${p.province}` : "",
   ].filter(Boolean);
-  const text = `ข้าพเจ้า ${p.name ?? dots(40)}${addr.length ? ` ${addr.join(" ")}` : ""}`;
+  const text = `ข้าพเจ้า ${p.name ?? dots(40)}${addr.length ? ` ${addr.join(" ")}` : ""} ได้รับเงินจาก ${d.school_name}${line1 ? ` ${line1}` : ""}${line2 ? ` ${line2}` : ""} ดังรายการต่อไปนี้`;
   return (
     <Page size="A4" style={{ fontFamily: FAMILY, fontSize: FS, lineHeight: 1.25, paddingTop: 2.5 * CM, paddingBottom: 1 * CM, paddingLeft: PAD_LEFT, paddingRight: PAD_RIGHT }}>
       <Text style={{ fontSize: 20, fontWeight: "bold", textAlign: "center", marginBottom: 8 }}>{t("ใบสำคัญรับเงิน")}</Text>
@@ -98,7 +98,6 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
       </View>
       <Text style={{ textAlign: "center", marginBottom: 8 }}>{t(`วันที่${dots(9)}เดือน${dots(25)}พ.ศ.${dots(13)}`)}</Text>
       <PlainPara text={text} keep={keep} />
-      <PlainPara text={`ได้รับเงินจาก ${d.school_name}${line1 ? ` ${line1}` : ""}${line2 ? ` ${line2}` : ""} ดังรายการต่อไปนี้`} keep={keep} />
 
       <View style={{ borderWidth: 0.8, marginTop: 4 }}>
         {/* หัวตาราง */}
