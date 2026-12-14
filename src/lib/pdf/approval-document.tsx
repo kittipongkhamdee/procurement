@@ -779,7 +779,7 @@ export function ApprovalDocument({ data, tight = 0 }: { data: ApprovalPdfData; t
   // ส่วนท้าย: "จึงเรียนมา…" ลายมือชื่อผู้รับผิดชอบโครงการ และกรอบความเห็น ๔ ช่อง
   const tail = (
     <>
-      <View style={[styles.row, { paddingLeft: INDENT }]}>
+      <View style={[styles.row, { paddingLeft: INDENT, marginTop: tight >= 2 ? 3 : 6 }]}>
         <Text>{t("จึงเรียนมาเพื่อโปรดพิจารณาอนุญาตและอนุมัติ")}</Text>
       </View>
       <View style={{ marginLeft: PAGE_W / 2 - PAD_LEFT, marginTop: tight >= 1 ? 3 : 8, marginBottom: 2 }}>
