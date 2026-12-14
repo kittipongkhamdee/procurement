@@ -204,7 +204,12 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
       status: "รายงานกรณีเร่งด่วน",
     };
   });
-  const purchaseRows: ProcurementRegisterRow[] = (data ?? []).map((r) => ({
+  const purchaseRows: ProcurementRegisterRow[] = (data ?? []).map((r) => {
+    const kind = parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind);
+    // ว 804 = ครูสำรองจ่ายเองแล้วเบิกคืน ไม่หักภาษี ณ ที่จ่ายในระบบ (ผู้ใช้กำหนด) — แสดง "-" และยอดจ่ายสุทธิเท่ายอดเต็ม
+    const noWht = r.method === "w804";
+    const wht = noWht ? 0 : withholdingTax(Number(r.amount), r.vat_type, kind);
+    return {
     id: r.id,
     category: r.method === "w804" ? "ว 804" : r.doc_type,
     doc_type: r.doc_type,
@@ -214,8 +219,8 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
     inspected_date: r.inspected_date,
     item_name: r.item_name,
     vendor_name: (r.proc_vendors as unknown as { name: string; vendor_kind: string | null } | null)?.name ?? null,
-    vendor_kind: parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind),
-    withholding_check: withholdingNeedsVendorKind(Number(r.amount), parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind)),
+    vendor_kind: kind,
+    withholding_check: noWht ? false : withholdingNeedsVendorKind(Number(r.amount), kind),
     approval_no: (r.proc_approvals as unknown as { doc_number: string | null } | null)?.doc_number ?? null,
     project_name: (r.plan_projects as unknown as { name: string } | null)?.name ?? null,
     amount: Number(r.amount),
@@ -224,13 +229,11 @@ export async function fetchProcurementRegister(supabase: Supabase): Promise<{ ye
     egp_no: r.egp_no,
     register_note: r.register_note,
     method: r.method,
-    withholding: withholdingTax(Number(r.amount), r.vat_type, parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind)),
-    net:
-      Math.round(
-        (Number(r.amount) - withholdingTax(Number(r.amount), r.vat_type, parseVendorKind((r.proc_vendors as unknown as { vendor_kind: string | null } | null)?.vendor_kind))) * 100,
-      ) / 100,
+    withholding: wht,
+    net: Math.round((Number(r.amount) - wht) * 100) / 100,
     status: stepStatus(r),
-  }));
+    };
+  });
   const rows = [...purchaseRows, ...w119Rows, ...urgentRows];
   const order = (c: RegisterCategory) => REGISTER_CATEGORIES.indexOf(c);
   // เรียงตามวันที่บันทึกข้อความ แล้วตามลำดับเลขที่ (ประเภทเดียวกันวันเดียวกัน) — ประเภทต่างกันวันเดียวกันเรียงตามลำดับประเภท
