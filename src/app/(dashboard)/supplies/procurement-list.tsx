@@ -201,6 +201,14 @@ function ProcurementModal({
   const [primaryReceiptDate, setPrimaryReceiptDate] = useState<string | null>(request?.receipt_date ?? null);
   const [reportDate, setReportDate] = useState<string | null>(request?.report_date ?? null);
   const [primaryVendorId, setPrimaryVendorId] = useState(request?.vendor_id ?? "");
+  // ค่าตั้งต้นของช่องที่ไม่ควบคุม (uncontrolled) ในการ์ดร้านที่ 1 — ลบร้านที่ 1 แล้วร้านที่ 2 ขยับขึ้นมา: เปลี่ยนค่าตั้งต้นแล้วเพิ่ม key ให้การ์ดสร้างใหม่
+  const [primaryInit, setPrimaryInit] = useState({
+    vendorId: request?.vendor_id ?? "",
+    receiptType: request?.receipt_type ?? null,
+    receiptBook: request?.receipt_book ?? "",
+    receiptNo: request?.receipt_no ?? "",
+  });
+  const [primaryKey, setPrimaryKey] = useState(0);
   const vendorLabel = (id: string) => lookups.vendors.find((v) => v.id === id)?.name ?? "";
   const [itemsLoaded, setItemsLoaded] = useState(!request);
   const [recordDate, setRecordDate] = useState<string | null>(request?.record_date ?? null);
@@ -215,6 +223,36 @@ function ProcurementModal({
     const v = lookups.vendors.find((x) => x.id === id);
     if (v?.vat_registered === false) setVatType("none");
     else if (v?.vat_registered === true && vatType === "none") setVatType("include");
+  }
+  /** ลบร้านค้าที่ seq (ว 804) — ร้านถัดไปเลื่อนลำดับขึ้น; ลบร้านที่ 1 = ร้านที่ 2 ขยับขึ้นมาเป็นร้านที่ 1 (ย้ายช่องหลักฐานของร้านที่ 2 เข้าช่องร้านหลัก) */
+  async function removeVendor(seq: number, hasData: boolean) {
+    if (hasData) {
+      const ok = await confirmWarning({
+        title: `ลบร้านค้าที่ ${seq}?`,
+        text: seq === 1 ? "รายการและใบเสร็จของร้านนี้จะถูกลบไปด้วย และร้านที่ 2 จะขยับขึ้นมาเป็นร้านที่ 1" : "รายการและใบเสร็จของร้านนี้จะถูกลบไปด้วย",
+        confirmButtonText: "ลบร้านนี้",
+      });
+      if (!ok) return;
+    }
+    if (seq === 1) {
+      const next = extraVendors[0];
+      if (!next) return;
+      setPrimaryVendorId(next.vendorId);
+      setPrimaryReceiptDate(next.receiptDate);
+      setPrimaryReceiptAmount(next.amount);
+      setPrimaryInit({ vendorId: next.vendorId, receiptType: next.receiptType, receiptBook: next.receiptBook, receiptNo: next.receiptNo });
+      setPrimaryKey((k) => k + 1);
+      if (next.vendorId) onVendorChange(next.vendorId);
+      setExtraVendors((rows) => rows.slice(1));
+    } else {
+      setExtraVendors((rows) => rows.filter((_, i) => i !== seq - 2));
+    }
+    // ร้านถัดไปเลื่อนลำดับขึ้น รายการ/ใบเสร็จของร้านที่ลบถูกลบด้วย
+    setMoreReceipts((rows) => rows.filter((m) => m.vendorSeq !== seq).map((m) => (m.vendorSeq > seq ? { ...m, vendorSeq: m.vendorSeq - 1 } : m)));
+    setItems((rows) => {
+      const kept = rows.filter((it) => Number(it.vendorSeq || 1) !== seq).map((it) => (Number(it.vendorSeq || 1) > seq ? { ...it, vendorSeq: String(Number(it.vendorSeq) - 1) } : it));
+      return kept.length > 0 ? kept : [{ ...EMPTY_ITEM_ROW }];
+    });
   }
   // ว 804 ข้อ ๓.๑: รายงานสรุปผลภายใน ๕ วันทำการ นับถัดจากวันที่ดำเนินการจัดซื้อ — นับจากวันที่ในใบเสร็จที่เกิดก่อนสุด (เตือนอย่างเดียว ไม่บล็อก)
   const receiptDates = w804
@@ -550,23 +588,13 @@ function ProcurementModal({
               const shown = groupRows.length > 0 ? groupRows : [{ ...EMPTY_ITEM_ROW, vendorSeq: String(seq) }];
               const patchX = (p: Partial<ExtraVendorRow>) => x && setExtraVendors((rows) => rows.map((r) => (r.key === x.key ? { ...r, ...p } : r)));
               return (
-                <div key={x ? x.key : "primary"} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-300 bg-slate-50/60 p-3 sm:grid-cols-2">
+                <div key={x ? x.key : `primary-${primaryKey}`} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-300 bg-slate-50/60 p-3 sm:grid-cols-2">
                   <div className="flex items-center justify-between sm:col-span-2">
                     <span className="text-sm font-semibold text-navy-800">{extraVendors.length > 0 ? `ร้านค้าที่ ${seq}` : "ร้านค้า / ผู้ขาย"}</span>
-                    {x && (
+                    {(x || extraVendors.length > 0) && (
                       <button
                         type="button"
-                        onClick={async () => {
-                          const hasData = groupRows.some((r) => r.name.trim()) || moreReceipts.some((m) => m.vendorSeq === seq);
-                          if (hasData && !(await confirmWarning({ title: `ลบร้านค้าที่ ${seq}?`, text: "รายการและใบเสร็จของร้านนี้จะถูกลบไปด้วย", confirmButtonText: "ลบร้านนี้" }))) return;
-                          setExtraVendors((rows) => rows.filter((r) => r.key !== x.key));
-                          // ร้านถัดไปเลื่อนลำดับขึ้น รายการ/ใบเสร็จของร้านที่ลบถูกลบด้วย
-                          setMoreReceipts((rows) => rows.filter((m) => m.vendorSeq !== seq).map((m) => (m.vendorSeq > seq ? { ...m, vendorSeq: m.vendorSeq - 1 } : m)));
-                          setItems((rows) => {
-                            const kept = rows.filter((it) => Number(it.vendorSeq || 1) !== seq).map((it) => (Number(it.vendorSeq || 1) > seq ? { ...it, vendorSeq: String(Number(it.vendorSeq) - 1) } : it));
-                            return kept.length > 0 ? kept : [{ ...EMPTY_ITEM_ROW }];
-                          });
-                        }}
+                        onClick={() => removeVendor(seq, groupRows.some((r) => r.name.trim()) || moreReceipts.some((m) => m.vendorSeq === seq))}
                         className="btn-danger btn-sm"
                       >
                         ลบร้านนี้
@@ -586,7 +614,7 @@ function ProcurementModal({
                     ) : (
                       <SearchableSelect
                         name="vendor_id"
-                        defaultValue={request?.vendor_id ?? ""}
+                        defaultValue={primaryInit.vendorId}
                         onChange={(v) => {
                           setPrimaryVendorId(v);
                           onVendorChange(v);
@@ -609,7 +637,7 @@ function ProcurementModal({
                       </select>
                     ) : (
                       <>
-                        <ReceiptTypeSelect defaultValue={request?.receipt_type} />
+                        <ReceiptTypeSelect defaultValue={primaryInit.receiptType} />
                         <p className="mt-1 text-xs text-slate-500">งานจ้างบุคคลทั่วไปที่ไม่มีใบเสร็จ ใช้ใบสำคัญรับเงิน</p>
                       </>
                     )}
@@ -620,11 +648,11 @@ function ProcurementModal({
                   </div>
                   <div>
                     <label className="label">เล่มที่</label>
-                    {x ? <input value={x.receiptBook} onChange={(e) => patchX({ receiptBook: e.target.value })} className="input w-full" /> : <input name="receipt_book" defaultValue={request?.receipt_book ?? ""} className="input w-full" />}
+                    {x ? <input value={x.receiptBook} onChange={(e) => patchX({ receiptBook: e.target.value })} className="input w-full" /> : <input name="receipt_book" defaultValue={primaryInit.receiptBook} className="input w-full" />}
                   </div>
                   <div>
                     <label className="label">เลขที่</label>
-                    {x ? <input value={x.receiptNo} onChange={(e) => patchX({ receiptNo: e.target.value })} className="input w-full" /> : <input name="receipt_no" defaultValue={request?.receipt_no ?? ""} className="input w-full" />}
+                    {x ? <input value={x.receiptNo} onChange={(e) => patchX({ receiptNo: e.target.value })} className="input w-full" /> : <input name="receipt_no" defaultValue={primaryInit.receiptNo} className="input w-full" />}
                   </div>
                   <MoreReceiptsEditor
                     vendorSeq={seq}
