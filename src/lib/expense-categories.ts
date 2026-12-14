@@ -38,3 +38,17 @@ export function expenseCategoryIndex(label: string | null | undefined): number {
 export function isLegacySummary(items: { label: string }[]): boolean {
   return items.some((it) => LEGACY.some(([old]) => it.label.trim().startsWith(old)));
 }
+
+/** รายละเอียดของรายการ = ป้ายที่บันทึกไว้ตัดชื่อหมวดนำหน้าออก — "ค่าใช้สอย ค่าจ้างครู…" → "ค่าจ้างครู…", "อื่นๆ (ค่าที่ดิน)" → "ค่าที่ดิน"
+ *  (หมวดแสดงเฉพาะในระบบ ไม่พิมพ์ในบันทึกข้อความ; ไม่มีรายละเอียด = "") */
+export function expenseDetail(label: string | null | undefined): string {
+  const l = (label ?? "").trim();
+  if (!l) return "";
+  const other = l.match(/^อื่นๆ\s*\((.*)\)\s*$/);
+  if (other) return other[1].trim() === "ระบุ" ? "" : other[1].trim();
+  if (/^อื่นๆ/.test(l)) return l.replace(/^อื่นๆ\s*/, "").trim();
+  const cat = EXPENSE_LABELS.find((c) => l.startsWith(c));
+  if (cat) return l.slice(cat.length).trim();
+  const old = LEGACY.find(([name]) => l.startsWith(name));
+  return old ? l.slice(old[0].length).trim() : l;
+}

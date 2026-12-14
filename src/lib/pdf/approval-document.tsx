@@ -2,7 +2,7 @@ import path from "node:path";
 import { Document, Font, Image, Line, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import { formatBaht, formatThaiDate, THAI_MONTHS } from "@/lib/thai";
 import type { ApprovalPdfData } from "./approval-types";
-import { EXPENSE_LABELS, expenseCategoryIndex, isLegacySummary } from "@/lib/expense-categories";
+import { expenseDetail, isLegacySummary } from "@/lib/expense-categories";
 import { registerSarabunFont, t } from "./thai-pdf";
 import { measureText as measureWith, wrapByWidth as wrapWith } from "./thai-measure";
 
@@ -259,13 +259,22 @@ const LEGACY_SUMMARY_LABELS = ["จัดซื้อจัดจ้าง", "�
 const SUMMARY_COLS = { no: 30, amount: 84, note: 84 };
 const BLANK_SUMMARY_ROWS = 6;
 
+/** บันทึกใหม่ (ไม่ใช่หมวดเดิม 5 แถว): พิมพ์เฉพาะรายการที่กรอก — ไม่พิมพ์ชื่อหมวด/ประเภท (ประเภทเลือกในช่องหมายเหตุของฟอร์ม ใช้ภายในระบบ) และช่องหมายเหตุเว้นว่าง
+ *  รายการที่ไม่มีรายละเอียด (บันทึกเก่าที่กรอกแต่ยอดเงิน) ใช้ชื่อหมวดแทนเพื่อไม่ให้ช่องรายการว่าง */
+function summaryRowsToPrint(items: ApprovalPdfData["summary_items"]) {
+  const rows = items
+    .filter((it) => (it.amount ?? 0) > 0 || expenseDetail(it.label))
+    .map((it) => ({ label: expenseDetail(it.label) || it.label.trim(), amount: it.amount, note: null as string | null }));
+  return rows.length > 0 ? rows : [{ label: "", amount: null as number | null, note: null as string | null }];
+}
+
 function SummaryTable({ data, tight = 0 }: { data: ApprovalPdfData; tight?: number }) {
   // ฟอร์มเปล่า (เขียนมือ): ไม่พิมพ์ชื่อหมวดค่าใช้จ่ายตายตัว — ครูไม่รู้ว่าต้องใส่ข้อมูลช่องไหน จึงเว้นช่องรายการว่างให้เติมเอง
   const rows = data.blank
     ? Array.from({ length: BLANK_SUMMARY_ROWS }, () => ({ label: "", amount: null, note: null }))
     : isLegacySummary(data.summary_items)
     ? LEGACY_SUMMARY_LABELS.map((label, i) => data.summary_items[i] ?? { label, amount: null, note: null })
-    : EXPENSE_LABELS.map((label, i) => data.summary_items.find((it) => expenseCategoryIndex(it.label) === i) ?? { label, amount: null, note: null });
+    : summaryRowsToPrint(data.summary_items);
   const total = data.summary_items.reduce((sum, r) => sum + (r.amount ?? 0), 0);
   const cell = { borderRightWidth: 0.8, borderColor: INK, paddingHorizontal: 4, justifyContent: "center" as const };
   const rowStyle = { flexDirection: "row" as const, borderBottomWidth: 0.8, borderColor: INK, minHeight: data.blank ? 18 : tight >= 2 ? 14 : tight >= 1 ? 15 : 17 };
