@@ -2,7 +2,7 @@ import path from "node:path";
 import { Document, Font, Image, Line, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import { formatBaht, formatThaiDate, THAI_MONTHS } from "@/lib/thai";
 import type { ApprovalPdfData } from "./approval-types";
-import { expenseDetail, isLegacySummary } from "@/lib/expense-categories";
+import { expenseDetail, isLegacySummary, isUnifiedItems } from "@/lib/expense-categories";
 import { registerSarabunFont, t } from "./thai-pdf";
 import { measureText as measureWith, wrapByWidth as wrapWith } from "./thai-measure";
 
@@ -438,6 +438,107 @@ function OpinionBoxes({ data, size }: { data: ApprovalPdfData; size: number }) {
   );
 }
 
+
+// ---------- ตารางรายการเงินที่ขออนุมัติแบบตารางเดียว (ต.ค. 2569) ----------
+// รายการ + จำนวน(หน่วย) + ราคา/หน่วย + จำนวนเงิน + หมายเหตุ (เว้นว่าง — ประเภทรายจ่ายใช้ภายในระบบ ไม่พิมพ์)
+// เริ่มที่หน้า ๑ ต่อจาก "ดังนี้" ถ้าไม่พอล้นไปหน้า ๒ (หัวตารางซ้ำ); "รวมทั้งสิ้น" ท้ายตาราง ตามด้วย "จึงเรียนมา…" ลายมือชื่อ และกรอบความเห็น
+const FS_UT = 15;
+const UT_LH = FS_UT * 1.05;
+const UT_COLS = { no: 28, qty: 62, price: 68, total: 72, note: 56 };
+const UT_NAME_W = CONTENT_W - UT_COLS.no - UT_COLS.qty - UT_COLS.price - UT_COLS.total - UT_COLS.note;
+const UT_ROW_PAD = 3;
+const UT_HEAD_H = UT_LH + UT_ROW_PAD + 1;
+const UT_TOTAL_H = UT_LH + UT_ROW_PAD + 1;
+// ความสูงที่ใช้ได้ (พอยท์) — ปรับตามการวัดจริงจากการเรนเดอร์ทดสอบ
+const UT_SINGLE_MAX = 205; // ตารางทั้งตาราง (รวมหัว/รวมทั้งสิ้น) ที่ยังอยู่หน้า ๑ พร้อม "จึงเรียนมา…" ลายมือชื่อ กรอบความเห็น
+const UT_PAGE1_CAP = 535; // ส่วนของตารางที่วางหน้า ๑ ได้เมื่อล้นไปหน้า ๒ (ไม่มีส่วนท้ายในหน้า ๑)
+const UT_MID_CAP = 735; // หน้ากลาง (มีแต่ตาราง)
+const UT_LAST_CAP = 470; // หน้าสุดท้าย: ตารางที่เหลือ + รวมทั้งสิ้น ต้องเหลือที่ให้ส่วนท้าย
+
+type UtRow = { name: string; qty: number | null; unit: string | null; price: number | null; total: number | null; lines: string[]; h: number };
+
+function utRows(items: ApprovalPdfData["items"]): UtRow[] {
+  return items
+    .filter((it) => it.name?.trim())
+    .map((it) => {
+      const lines = wrapByWidth(it.name ?? "", FS_UT, UT_NAME_W - 10, UT_NAME_W - 10);
+      return { name: it.name ?? "", qty: it.qty, unit: it.unit, price: it.unit_price, total: it.total, lines, h: lines.length * UT_LH + UT_ROW_PAD + 1 };
+    });
+}
+
+/** แบ่งแถวเป็นหน้า: [หน้า ๑, …, หน้าสุดท้าย] (ดัชนีแถว) — หน้าเดียว = ตารางทั้งตารางอยู่หน้า ๑ พร้อมส่วนท้าย */
+function utPlan(rows: UtRow[]): number[][] {
+  const all = UT_HEAD_H + rows.reduce((n, r) => n + r.h, 0) + UT_TOTAL_H;
+  if (all <= UT_SINGLE_MAX) return [rows.map((_, i) => i)];
+  const pages: number[][] = [];
+  let i = 0;
+  let cap = UT_PAGE1_CAP;
+  const restH = (from: number) => rows.slice(from).reduce((n, r) => n + r.h, 0);
+  for (;;) {
+    // ที่เหลือทั้งหมดพร้อมหัว/รวมทั้งสิ้นลงหน้าสุดท้ายได้ → จบ
+    if (pages.length > 0 && UT_HEAD_H + restH(i) + UT_TOTAL_H <= UT_LAST_CAP) break;
+    const page: number[] = [];
+    let used = UT_HEAD_H + UT_TOTAL_H; // เผื่อแถว "รวมทั้งสิ้น" ไว้ท้ายหน้า (ถ้าแถวหมดที่หน้านี้ ตารางจบที่หน้านี้พร้อมรวมทั้งสิ้น)
+    while (i < rows.length && used + rows[i].h <= cap) {
+      used += rows[i].h;
+      page.push(i++);
+    }
+    if (page.length === 0 && i < rows.length) page.push(i++); // แถวเดียวสูงเกินหน้า (ไม่ควรเกิด) กันวนไม่จบ
+    pages.push(page);
+    cap = UT_MID_CAP;
+    if (i >= rows.length) break;
+  }
+  // หน้าสุดท้าย: แถวที่เหลือ (ว่างได้ — ตารางจบพร้อม "รวมทั้งสิ้น" ที่หน้าก่อนหน้า แล้วหน้านี้มีแต่ส่วนท้าย)
+  pages.push(rows.slice(i).map((_, k) => i + k)); // อาจว่าง = หน้าสุดท้ายมีแต่ส่วนท้าย
+  return pages;
+}
+
+function UnifiedTablePart({ rows, indexes, startNo, total }: { rows: UtRow[]; indexes: number[]; startNo: number; total: number | null }) {
+  const cell = { borderRightWidth: 0.8, borderColor: INK, paddingHorizontal: 4, justifyContent: "center" as const };
+  const hd = [styles.bold, { textAlign: "center" as const }];
+  const line = { lineHeight: 1.05, fontSize: FS_UT };
+  return (
+    <View style={{ borderWidth: 0.8, borderColor: INK, marginTop: 2, fontSize: FS_UT, lineHeight: 1.05 }} wrap={false}>
+      <View style={{ flexDirection: "row", borderBottomWidth: 0.8, borderColor: INK, minHeight: UT_HEAD_H }}>
+        <View style={[cell, { width: UT_COLS.no }]}><Text style={hd}>{t("ที่")}</Text></View>
+        <View style={[cell, { flex: 1 }]}><Text style={hd}>{t("รายการ")}</Text></View>
+        <View style={[cell, { width: UT_COLS.qty }]}><Text style={hd}>{t("จำนวน")}</Text></View>
+        <View style={[cell, { width: UT_COLS.price }]}><Text style={hd}>{t("ราคา/หน่วย")}</Text></View>
+        <View style={[cell, { width: UT_COLS.total }]}><Text style={hd}>{t("จำนวนเงิน")}</Text></View>
+        <View style={[cell, { width: UT_COLS.note, borderRightWidth: 0 }]}><Text style={hd}>{t("หมายเหตุ")}</Text></View>
+      </View>
+      {indexes.map((ri, k) => {
+        const r = rows[ri];
+        const qtyText = r.qty != null ? `${r.qty}${r.unit ? ` ${r.unit}` : ""}` : "";
+        return (
+          <View key={ri} style={{ flexDirection: "row", borderBottomWidth: 0.8, borderColor: INK, minHeight: r.h }}>
+            <View style={[cell, { width: UT_COLS.no }]}><Text style={[line, { textAlign: "center" }]}>{t(startNo + k)}</Text></View>
+            <View style={[cell, { flex: 1 }]}>
+              {r.lines.map((l, li) => (
+                <Text key={li} style={line}>{t(l)}</Text>
+              ))}
+            </View>
+            <View style={[cell, { width: UT_COLS.qty }]}><FitText text={qtyText} width={UT_COLS.qty - 10} size={FS_UT} align="center" /></View>
+            <View style={[cell, { width: UT_COLS.price }]}><FitText text={r.price != null ? formatBaht(r.price) : ""} width={UT_COLS.price - 10} size={FS_UT} align="right" /></View>
+            <View style={[cell, { width: UT_COLS.total }]}><FitText text={r.total != null ? formatBaht(r.total) : ""} width={UT_COLS.total - 10} size={FS_UT} align="right" /></View>
+            <View style={[cell, { width: UT_COLS.note, borderRightWidth: 0 }]} />
+          </View>
+        );
+      })}
+      {total != null && (
+        <View style={{ flexDirection: "row", minHeight: UT_TOTAL_H }}>
+          <View style={[cell, { width: UT_COLS.no }]} />
+          <View style={[cell, { flex: 1 }]}><Text style={[hd, { fontSize: FS_UT }]}>{t("รวมทั้งสิ้น")}</Text></View>
+          <View style={[cell, { width: UT_COLS.qty }]} />
+          <View style={[cell, { width: UT_COLS.price }]} />
+          <View style={[cell, { width: UT_COLS.total }]}><Text style={[styles.bold, { textAlign: "right", fontSize: FS_UT }]}>{formatBaht(total)}</Text></View>
+          <View style={[cell, { width: UT_COLS.note, borderRightWidth: 0 }]} />
+        </View>
+      )}
+    </View>
+  );
+}
+
 /** ข้อความบรรทัดเดียวในช่องตารางที่กว้างจำกัด — ย่อขนาดตัวอักษรลงทีละน้อยจนพอดีช่อง (ไม่ต่ำกว่า minSize) ก่อนที่
  * react-pdf จะตัดเป็น "…" เอง เพราะแถวสูงตายตัว ถ้าย่อถึงขั้นต่ำแล้วยังไม่พอจึงปล่อยให้ตัดท้าย */
 function FitText({ text, width, size, minSize = 9.5, bold = false, align = "left" }: {
@@ -659,6 +760,7 @@ function boxFontSize(data: ApprovalPdfData, tight = 0): number {
 
 /** จำนวนหน้าที่เอกสารควรมีเมื่อกรอบความเห็นพอดีหน้า ๑ (หน้า ๑ + หน้ารายการวัสดุ) */
 export function approvalExpectedPages(data: ApprovalPdfData): number {
+  if (!data.blank && isUnifiedItems(data.items)) return utPlan(utRows(data.items)).length;
   return 1 + (data.items.length > 0 || data.blank ? paginateItems(data.items).length : 0);
 }
 
@@ -667,7 +769,25 @@ export function approvalExpectedPages(data: ApprovalPdfData): number {
 export function ApprovalDocument({ data, tight = 0 }: { data: ApprovalPdfData; tight?: number }) {
   const gap = tight >= 1 ? 0.5 : 1.5;
   // ไม่มีรายการเลย = ไม่มีหน้ารายการวัสดุ
-  const itemPages = data.items.length > 0 || data.blank ? paginateItems(data.items) : [];
+  const unified = !data.blank && isUnifiedItems(data.items);
+  const itemPages = !unified && (data.items.length > 0 || data.blank) ? paginateItems(data.items) : [];
+  const utAll = unified ? utRows(data.items) : [];
+  const utPages = unified ? utPlan(utAll) : [];
+  const utTotal = utAll.reduce((n, r) => n + (r.total ?? 0), 0);
+  // หน้าสุดท้ายที่มีแถวของตาราง (หน้าที่แสดง "รวมทั้งสิ้น")
+  const utLastTable = utPages.reduce((last, p, i) => (p.length > 0 ? i : last), 0);
+  // ส่วนท้าย: "จึงเรียนมา…" ลายมือชื่อผู้รับผิดชอบโครงการ และกรอบความเห็น ๔ ช่อง
+  const tail = (
+    <>
+      <View style={[styles.row, { paddingLeft: INDENT }]}>
+        <Text>{t("จึงเรียนมาเพื่อโปรดพิจารณาอนุญาตและอนุมัติ")}</Text>
+      </View>
+      <View style={{ marginLeft: PAGE_W / 2 - PAD_LEFT, marginTop: tight >= 1 ? 3 : 8, marginBottom: 2 }}>
+        <SignatureBlock suffix="ผู้รับผิดชอบโครงการ" name={data.requested_by_name} />
+      </View>
+      <OpinionBoxes data={data} size={boxFontSize(data, tight)} />
+    </>
+  );
   return (
     <Document title={`บันทึกข้อความขออนุมัติ ${data.doc_number ?? ""}`}>
       <Page size="A4" style={[styles.page, tight >= 1 ? { lineHeight: tight >= 2 ? 1.1 : 1.2 } : {}]}>
@@ -701,6 +821,13 @@ export function ApprovalDocument({ data, tight = 0 }: { data: ApprovalPdfData; t
         <FieldRow prefix="ตามโครงการ/งาน" value={data.project_name ?? ""} minLines={data.blank ? 2 : 1} rowGap={gap} />
         <PlanDateAndAmount data={data} />
 
+        {unified ? (
+          <>
+            <UnifiedTablePart rows={utAll} indexes={utPages[0]} startNo={1} total={utLastTable === 0 ? utTotal : null} />
+            {utPages.length === 1 && tail}
+          </>
+        ) : (
+          <>
         {/* ตารางรายการเงิน ต่อจาก "ดังนี้" แล้วจึงตามด้วย "จึงเรียนมา…" และลายมือชื่อ */}
         <View wrap={false} style={{ marginTop: 2 }}>
           <SummaryTable data={data} tight={tight} />
@@ -717,7 +844,24 @@ export function ApprovalDocument({ data, tight = 0 }: { data: ApprovalPdfData; t
 
         {/* กรอบความเห็น ๔ ช่อง — ต่อท้ายหน้า ๑ ถ้าพื้นที่พอ ไม่พอจะย้ายทั้งกรอบไปหน้าถัดไป (wrap={false}) */}
         <OpinionBoxes data={data} size={boxFontSize(data, tight)} />
+          </>
+        )}
       </Page>
+
+      {/* ตารางเดียว ล้นหน้า ๑: หน้าถัดไปต่อตาราง (หัวตารางซ้ำ) หน้าสุดท้ายมี รวมทั้งสิ้น + ส่วนท้าย */}
+      {unified &&
+        utPages.slice(1).map((idxs, pi) => {
+          const pageNo = pi + 1;
+          const isLastPage = pageNo === utPages.length - 1;
+          return (
+            <Page key={`ut${pi}`} size="A4" style={[styles.page, { paddingTop: PAD_TOP, paddingBottom: PAD_BOTTOM }]}>
+              {idxs.length > 0 && (
+                <UnifiedTablePart rows={utAll} indexes={idxs} startNo={utPages.slice(0, pageNo).reduce((n, p) => n + p.length, 1)} total={pageNo === utLastTable ? utTotal : null} />
+              )}
+              {isLastPage && tail}
+            </Page>
+          );
+        })}
 
       {/* หน้ารายการวัสดุ อุปกรณ์ (ไม่ใช่ส่วนบันทึกข้อความ) — ไม่มีรายการเลย = ไม่มีหน้านี้, น้อยกว่า ๕ รายการเติมแถวว่างให้ครบ ๕,
           แถวเกินต่อหน้าถัดไปพร้อมหัวข้อและหัวตารางซ้ำ, ท้ายตารางหน้าสุดท้ายมีลายมือชื่อผู้ขออนุมัติ */}

@@ -52,3 +52,10 @@ export function expenseDetail(label: string | null | undefined): string {
   const old = LEGACY.find(([name]) => l.startsWith(name));
   return old ? l.slice(old[0].length).trim() : l;
 }
+
+/** บันทึกที่ใช้ตารางเดียว (ต.ค. 2569 เป็นต้นไป): ทุกรายการเก็บ "ประเภทรายจ่าย" ไว้ในช่องหมายเหตุของรายการ (ค่าเท่ากับชื่อหมวดพอดี) —
+ *  ใช้แยกจากบันทึกเก่าที่หมายเหตุเป็นข้อความอิสระ; บันทึกที่ใช้ตารางเดียวพิมพ์เป็นตารางเดียว (ไม่พิมพ์ประเภท/หมายเหตุ) */
+export function isUnifiedItems(items: { name: string | null; note: string | null }[]): boolean {
+  const named = items.filter((i) => i.name?.trim());
+  return named.length > 0 && named.every((i) => EXPENSE_LABELS.includes((i.note ?? "").trim()));
+}

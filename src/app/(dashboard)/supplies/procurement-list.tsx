@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ReceiptTypeSelect } from "@/components/receipt-type-select";
+import { isUnifiedItems } from "@/lib/expense-categories";
 import { SearchableSelect } from "@/components/searchable-select";
 import { RECEIPT_TYPES, addWorkingDays } from "@/lib/w119";
 import { approvalUsage } from "@/lib/approval-budget";
@@ -173,7 +174,10 @@ function ProcurementModal({
       .eq("approval_id", approvalId)
       .order("seq");
     setPulling(false);
-    const rows = (data ?? []).filter((r) => r.name?.trim());
+    // บันทึกที่ใช้ตารางเดียว: ประเภทรายจ่ายอยู่ในช่องหมายเหตุ — ดึงเฉพาะค่าวัสดุ/ค่าครุภัณฑ์ (ไม่เอาค่าจ้าง/ค่าตอบแทน ฯลฯ) และไม่คัดลอกประเภทไปเป็นหมายเหตุ
+    const all = (data ?? []).filter((r) => r.name?.trim());
+    const unified = isUnifiedItems(all);
+    const rows = unified ? all.filter((r) => ["ค่าวัสดุ", "ค่าครุภัณฑ์"].includes((r.note ?? "").trim())) : all;
     if (rows.length === 0) {
       await toastError("บันทึกขออนุมัตินี้ไม่มีรายการวัสดุ");
       return;
@@ -183,7 +187,7 @@ function ProcurementModal({
       qty: r.qty != null ? String(r.qty) : "",
       unit: r.unit ?? "",
       unitPrice: r.unit_price != null ? String(r.unit_price) : "",
-      note: r.note ?? "",
+      note: unified ? "" : (r.note ?? ""),
       vendorSeq: "1",
     }));
     // ว 804 หลายร้าน: ดึงเข้าร้านที่ 1 เท่านั้น รายการของร้านอื่นไม่ถูกแตะ

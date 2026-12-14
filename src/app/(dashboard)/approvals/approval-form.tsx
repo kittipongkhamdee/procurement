@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatThaiDate, THAI_MONTHS } from "@/lib/thai";
 import { createClient } from "@/lib/supabase/client";
-import { EXPENSE_CATEGORIES, EXPENSE_LABELS, expenseCategoryIndex, expenseDetail, OTHER_EXPENSE_INDEX } from "@/lib/expense-categories";
+import { EXPENSE_CATEGORIES, EXPENSE_LABELS, expenseCategoryIndex, expenseDetail, isUnifiedItems, OTHER_EXPENSE_INDEX } from "@/lib/expense-categories";
 import { ThaiDatePicker } from "@/components/thai-date-picker";
 import { confirmWarning, errorMessage, toastError, toastSuccess } from "@/lib/swal";
 
@@ -24,35 +24,27 @@ const ALL_AREAS_PATTERN = /8\s*กลุ่มสาระ/;
 
 // PDF พิมพ์รายการวัสดุต่อหน้าถัดไปให้อัตโนมัติเมื่อเกิน ๒๙ แถว จึงเพิ่มได้ถึง MAX_ITEM_ROWS
 const MAX_ITEM_ROWS = 100;
-type ItemRow = { name: string; qty: string; unit: string; unitPrice: string; note: string };
-const EMPTY_ITEM_ROW: ItemRow = { name: "", qty: "", unit: "", unitPrice: "", note: "" };
+// รายการเงินที่ขออนุมัติ = ตารางเดียว (ต.ค. 2569): รายการ + จำนวน + หน่วยนับ + ราคา/หน่วย + จำนวนเงิน + หมายเหตุ
+// ช่องหมายเหตุเลือก "ประเภทรายจ่าย" 6 แบบ (src/lib/expense-categories.ts) — ใช้สรุปงบภายในระบบ ไม่พิมพ์ในบันทึกข้อความ
+// ตอนบันทึก: ประเภทเก็บในช่องหมายเหตุของรายการ (proc_approval_items.note = ชื่อหมวด) และสรุปต่อรายการลง summary_items ("<ประเภท> <รายการ>")
+type ItemRow = { name: string; qty: string; unit: string; unitPrice: string; cat: string };
+const EMPTY_ITEM_ROW: ItemRow = { name: "", qty: "1", unit: "", unitPrice: "", cat: "" };
 
-// รายการเงินที่ขออนุมัติ: แถวอิสระ (ไม่แยกเป็น 6 หมวดตายตัว) — รายการ + จำนวนเงิน + ประเภทรายจ่าย (เลือกในช่องหมายเหตุ ใช้ภายในระบบ ไม่พิมพ์ในบันทึกข้อความ)
-// ประเภทรายจ่าย 6 แบบ ดู src/lib/expense-categories.ts — ตอนบันทึกเก็บเป็น "<ประเภท> <รายการ>" (หน้าสรุปงบแยกตามประเภทอ่านจากชื่อนำหน้า) และ note ว่าง
-type SummaryRow = { desc: string; amount: string; cat: string };
+const rowTotal = (r: { qty: string; unitPrice: string }) => Math.round((parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0) * 100) / 100;
 
-function emptySummaryRow(): SummaryRow {
-  return { desc: "", amount: "", cat: "" };
-}
-
-/** แถวที่บันทึกลงฐานข้อมูล: label = "<ประเภท> <รายการ>" (อื่นๆ = "อื่นๆ (<รายการ>)") */
-function buildSummaryPayload(rows: SummaryRow[]): { label: string; amount: string; note: string }[] {
+/** สรุปต่อรายการสำหรับ summary_items (หน้าสรุปงบแยกตามประเภทอ่านชื่อหมวดนำหน้า): label = "<ประเภท> <รายการ>" (อื่นๆ = "อื่นๆ (<รายการ>)") */
+function buildSummaryPayload(rows: ItemRow[]): { label: string; amount: number; note: string }[] {
   return rows
-    .filter((r) => r.cat !== "" && (r.desc.trim() || (parseFloat(r.amount) || 0) > 0))
+    .filter((r) => r.name.trim() && r.cat !== "")
     .map((r) => {
       const i = Number(r.cat);
-      const desc = r.desc.trim();
-      const label = i === OTHER_EXPENSE_INDEX ? (desc ? `อื่นๆ (${desc})` : EXPENSE_LABELS[i]) : `${EXPENSE_LABELS[i]} ${desc}`.trim();
-      return { label, amount: r.amount, note: "" };
+      const name = r.name.trim();
+      return { label: i === OTHER_EXPENSE_INDEX ? `อื่นๆ (${name})` : `${EXPENSE_LABELS[i]} ${name}`, amount: rowTotal(r), note: "" };
     });
 }
 
 function nameKey(name: string): string {
   return name.replace(/\s+/g, " ").trim();
-}
-
-function emptyItemRows(): ItemRow[] {
-  return [{ ...EMPTY_ITEM_ROW }];
 }
 
 // ป้ายกำกับช่องในฟอร์ม มีเลขลำดับกำกับ (เห็นชัดบนมือถือที่ช่องไม่มี placeholder เหลืออยู่หลังกรอกแล้ว)
@@ -99,29 +91,30 @@ export type ApprovalFormPrefill = Pick<ApprovalFormInitial, "project_id" | "subj
   delivery_id?: string | null;
 };
 
-function initialSummaryRows(initial?: Pick<ApprovalFormInitial, "summary_items">): SummaryRow[] {
-  // บันทึกเดิม (หมวดคงที่ 5–6 แถว) แปลงเป็นแถวอิสระ: เอาเฉพาะแถวที่มียอดเงินหรือรายละเอียด; ประเภทอ่านจากชื่อนำหน้า (หมวดเดิม 5 แถวแปลงเข้าหมวดใหม่)
-  const rows = (initial?.summary_items ?? [])
-    .filter((it) => it.amount != null || expenseDetail(it.label))
-    .map((it) => {
-      const i = expenseCategoryIndex(it.label);
-      return { desc: expenseDetail(it.label), amount: it.amount != null ? String(it.amount) : "", cat: i >= 0 ? String(i) : "" };
+/** แถวตั้งต้นของตารางเดียว — บันทึกที่ใช้ตารางเดียวอ่านจากรายการ (ประเภทอยู่ในหมายเหตุ); บันทึกเก่า/ข้อมูลที่ระบบเตรียมให้
+ *  (เช่น จากงวดส่งมอบ) แปลงให้: แถวสรุปเดิม (ยอดเงินก้อน) → จำนวน 1 × ราคาเท่ายอด, รายการวัสดุเดิม → ประเภทค่าวัสดุ/ค่าครุภัณฑ์ (ตามแถวสรุปเดิมที่มียอด) */
+function initialItemRows(initial?: Pick<ApprovalFormInitial, "summary_items" | "items">): ItemRow[] {
+  if (!initial) return [{ ...EMPTY_ITEM_ROW }];
+  const items = (initial.items ?? []).filter((it) => it.name?.trim());
+  const toRow = (it: ApprovalFormInitial["items"][number], cat: number): ItemRow => ({
+    name: it.name ?? "",
+    qty: it.qty != null ? String(it.qty) : "",
+    unit: it.unit ?? "",
+    unitPrice: it.unit_price != null ? String(it.unit_price) : "",
+    cat: cat >= 0 ? String(cat) : "",
+  });
+  if (isUnifiedItems(items)) return items.map((it) => toRow(it, EXPENSE_LABELS.indexOf((it.note ?? "").trim())));
+  const summary = (initial.summary_items ?? []).filter((r) => r.amount != null && Number(r.amount) > 0);
+  const hasAmount = (idx: number) => summary.some((r) => expenseCategoryIndex(r.label) === idx);
+  const materialCat = hasAmount(2) ? 2 : hasAmount(4) ? 4 : 2;
+  const lump: ItemRow[] = summary
+    .filter((r) => !(items.length > 0 && [2, 4].includes(expenseCategoryIndex(r.label)))) // มีรายการวัสดุแล้ว ไม่ซ้ำด้วยแถวสรุปค่าวัสดุ/ค่าครุภัณฑ์
+    .map((r) => {
+      const cat = expenseCategoryIndex(r.label);
+      return { name: expenseDetail(r.label) || (cat >= 0 ? EXPENSE_LABELS[cat] : r.label), qty: "1", unit: "", unitPrice: String(r.amount), cat: cat >= 0 ? String(cat) : "" };
     });
-  return rows.length > 0 ? rows : [emptySummaryRow()];
-}
-
-function initialItemRows(initial?: Pick<ApprovalFormInitial, "items">): ItemRow[] {
-  if (!initial) return emptyItemRows();
-  const rows = initial.items
-    .filter((item) => item.name || item.qty != null || item.unit_price != null || item.note)
-    .map((item) => ({
-      name: item.name ?? "",
-      qty: item.qty != null ? String(item.qty) : "",
-      unit: item.unit ?? "",
-      unitPrice: item.unit_price != null ? String(item.unit_price) : "",
-      note: item.note ?? "",
-    }));
-  return rows.length > 0 ? rows : emptyItemRows();
+  const rows = [...lump, ...items.map((it) => toRow(it, materialCat))];
+  return rows.length > 0 ? rows : [{ ...EMPTY_ITEM_ROW }];
 }
 
 export function ApprovalForm({
@@ -156,7 +149,6 @@ export function ApprovalForm({
 }) {
   const router = useRouter();
   const [projectId, setProjectId] = useState(initial?.project_id ?? prefill?.project_id ?? "");
-  const [summaryRows, setSummaryRows] = useState<SummaryRow[]>(initialSummaryRows(initial ?? prefill));
   const [itemRows, setItemRows] = useState<ItemRow[]>(initialItemRows(initial ?? prefill));
   const [activityName, setActivityName] = useState(initial?.activity_name ?? "");
   // ตัดงบแยกแหล่งเงิน (เฉพาะกิจกรรมที่แบ่งหลายแหล่ง): จำนวนเงินที่ตัดจากแต่ละแหล่ง
@@ -286,19 +278,9 @@ export function ApprovalForm({
     }
   }
 
-  const requestedAmount = summaryRows.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
+  const requestedAmount = Math.round(itemRows.reduce((sum, r) => sum + rowTotal(r), 0) * 100) / 100;
   const remaining = selected ? selected.budget - selected.approvedSoFar - requestedAmount : 0;
-  const itemsGrandTotal = itemRows.reduce((sum, r) => sum + (parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0), 0);
-
-  function addSummaryRow() {
-    setSummaryRows((prev) => [...prev, emptySummaryRow()]);
-  }
-  function removeSummaryRow(index: number) {
-    setSummaryRows((prev) => (prev.length <= 1 ? [emptySummaryRow()] : prev.filter((_, i) => i !== index)));
-  }
-  function updateSummaryRow(index: number, patch: Partial<SummaryRow>) {
-    setSummaryRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  }
+  const itemsGrandTotal = requestedAmount;
 
   function updateItemRow(index: number, patch: Partial<ItemRow>) {
     setItemRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -367,11 +349,16 @@ export function ApprovalForm({
       await toastError("กรุณาเลือกวันที่จะดำเนินการ");
       return;
     }
-    if (summaryRows.some((r) => (r.desc.trim() || (parseFloat(r.amount) || 0) > 0) && r.cat === "")) {
-      await toastError("กรุณาเลือกประเภทรายจ่ายในช่องหมายเหตุของทุกรายการที่กรอก");
+    const touched = itemRows.filter((r) => r.name.trim() || r.unitPrice || r.unit.trim());
+    if (touched.some((r) => !r.name.trim() || rowTotal(r) <= 0)) {
+      await toastError("ทุกรายการต้องมีชื่อรายการ จำนวน และราคา/หน่วย (รายการที่ไม่ใช้ให้กดลบแถวนั้น)");
       return;
     }
-    if (!summaryRows.some((r) => (parseFloat(r.amount) || 0) > 0) || requestedAmount <= 0) {
+    if (touched.some((r) => r.cat === "")) {
+      await toastError("กรุณาเลือกประเภทรายจ่ายในช่องหมายเหตุของทุกรายการ");
+      return;
+    }
+    if (!itemRows.some((r) => r.name.trim() && rowTotal(r) > 0) || requestedAmount <= 0) {
       await toastError("กรุณากรอกรายการเงินที่ขออนุมัติอย่างน้อย 1 รายการ และยอดรวมต้องมากกว่า 0");
       return;
     }
@@ -388,8 +375,9 @@ export function ApprovalForm({
       }
     }
     formData.set("source_lines_json", JSON.stringify(activitySources.length > 0 ? sourceLines : []));
-    formData.set("summary_items_json", JSON.stringify(buildSummaryPayload(summaryRows)));
-    formData.set("items_json", JSON.stringify(itemRows));
+    const cleanRows = itemRows.filter((r) => r.name.trim());
+    formData.set("summary_items_json", JSON.stringify(buildSummaryPayload(cleanRows)));
+    formData.set("items_json", JSON.stringify(cleanRows.map((r) => ({ name: r.name, qty: r.qty, unit: r.unit, unitPrice: r.unitPrice, note: EXPENSE_LABELS[Number(r.cat)] }))));
     formData.set("budget", selected ? String(selected.budget) : "");
     formData.set("requested_amount", String(requestedAmount));
     formData.set("remaining", String(remaining));
@@ -650,175 +638,17 @@ export function ApprovalForm({
 
       <section className="card">
         <h2 className="card-title">รายการเงินที่ขออนุมัติ</h2>
-        <p className="mb-2 text-xs text-slate-500">กรอกรายการและจำนวนเงิน แล้วเลือกประเภทรายจ่ายในช่อง “หมายเหตุ” — ประเภทใช้สรุปงบภายในระบบ ไม่พิมพ์ในบันทึกข้อความ (ช่องหมายเหตุในเอกสารเว้นว่างไว้)</p>
-        {/* มือถือ: แต่ละรายการเป็นการ์ด มีป้ายกำกับทุกช่อง (ตารางสี่คอลัมน์บนจอแคบช่องเล็กเกินไป) */}
-        <div className="space-y-3 sm:hidden">
-          {summaryRows.map((row, i) => (
-            <div key={i} className="rounded-md border border-slate-200 p-3">
-              <div className="mb-2 flex items-center justify-between text-sm font-semibold text-slate-600">
-                <span>รายการที่ {i + 1}</span>
-                {summaryRows.length > 1 && (
-                  <button type="button" onClick={() => removeSummaryRow(i)} className="btn-danger btn-sm">
-                    ลบ
-                  </button>
-                )}
-              </div>
-              <div className="mb-2">
-                <label className="label">รายการ</label>
-                <input
-                  value={row.desc}
-                  onChange={(e) => updateSummaryRow(i, { desc: e.target.value })}
-                  list="approval-detail-suggestions"
-                  placeholder='เช่น พิมพ์ "ค่าจ้างครู" แล้วเลือก'
-                  className="input w-full"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="label">จำนวนเงิน (บาท)</label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    value={row.amount}
-                    onChange={(e) => updateSummaryRow(i, { amount: e.target.value })}
-                    className="input w-full text-right"
-                  />
-                </div>
-                <div>
-                  <label className="label">หมายเหตุ (ประเภท)</label>
-                  <select value={row.cat} onChange={(e) => updateSummaryRow(i, { cat: e.target.value })} className="input w-full">
-                    <option value="">-- เลือกประเภท --</option>
-                    {EXPENSE_CATEGORIES.map((c, k) => (
-                      <option key={k} value={String(k)}>
-                        {c.short}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              {row.cat !== "" && <p className="mt-1 text-xs text-slate-400">{EXPENSE_CATEGORIES[Number(row.cat)]?.hint}</p>}
-            </div>
-          ))}
-          <button type="button" onClick={addSummaryRow} className="btn-secondary btn-sm">
-            + เพิ่มรายการ
-          </button>
-          <div className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 text-sm">
-            <span className="font-semibold text-slate-600">รวมทั้งสิ้น (บาท)</span>
-            <span className="font-bold text-red-600">{formatBaht(requestedAmount)}</span>
-          </div>
-        </div>
-
-        <div className="hidden overflow-hidden rounded-md border border-slate-200 sm:block">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="w-10 px-2 py-2">ที่</th>
-                <th className="px-2 py-2 text-left">รายการ</th>
-                <th className="w-36 px-2 py-2 text-right">จำนวนเงิน</th>
-                <th className="w-[26%] px-2 py-2 text-left">หมายเหตุ</th>
-                <th className="w-16 px-2 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {summaryRows.map((row, i) => (
-                <tr key={i}>
-                  <td className="px-2 py-2 text-center align-top text-slate-400">{i + 1}</td>
-                  <td className="px-2 py-2 align-top">
-                    <input
-                      value={row.desc}
-                      onChange={(e) => updateSummaryRow(i, { desc: e.target.value })}
-                      list="approval-detail-suggestions"
-                      placeholder='รายการ เช่น พิมพ์ "ค่าจ้างครู" แล้วเลือก'
-                      aria-label={`รายการที่ ${i + 1}`}
-                      className="input w-full"
-                    />
-                  </td>
-                  <td className="px-2 py-2 align-top">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={row.amount}
-                      onChange={(e) => updateSummaryRow(i, { amount: e.target.value })}
-                      aria-label={`จำนวนเงินรายการที่ ${i + 1}`}
-                      className="input w-full text-right"
-                    />
-                  </td>
-                  <td className="px-2 py-2 align-top">
-                    <select
-                      value={row.cat}
-                      onChange={(e) => updateSummaryRow(i, { cat: e.target.value })}
-                      aria-label={`ประเภทรายจ่ายรายการที่ ${i + 1}`}
-                      className="input w-full"
-                    >
-                      <option value="">-- เลือกประเภท --</option>
-                      {EXPENSE_CATEGORIES.map((c, k) => (
-                        <option key={k} value={String(k)}>
-                          {c.short}
-                        </option>
-                      ))}
-                    </select>
-                    {row.cat !== "" && <p className="mt-1 text-xs text-slate-400">{EXPENSE_CATEGORIES[Number(row.cat)]?.hint}</p>}
-                  </td>
-                  <td className="px-2 py-2 text-center align-top">
-                    {summaryRows.length > 1 && (
-                      <button type="button" onClick={() => removeSummaryRow(i)} className="btn-danger btn-sm" aria-label={`ลบรายการที่ ${i + 1}`}>
-                        ลบ
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              <tr>
-                <td colSpan={5} className="px-2 py-2">
-                  <button type="button" onClick={addSummaryRow} className="btn-secondary btn-sm">
-                    + เพิ่มรายการ
-                  </button>
-                </td>
-              </tr>
-              <tr className="bg-slate-50 font-semibold">
-                <td colSpan={2} className="px-2 py-2 text-right">
-                  รวมทั้งสิ้น
-                </td>
-                {/* pr-5: ให้ตัวเลขชิดขวาตรงกับตัวเลขในช่องกรอกด้านบน (ช่องกรอกมีระยะในอีก 12px) */}
-                <td className="py-2 pl-2 pr-5 text-right text-red-600">{formatBaht(requestedAmount)}</td>
-                <td colSpan={2} />
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label">เงินโครงการทั้งสิ้น (บาท)</label>
-            <input
-              readOnly
-              value={selected ? formatBaht(selected.budget) : ""}
-              placeholder="เลือกโครงการก่อน"
-              className="input w-full bg-slate-50 text-right"
-            />
-          </div>
-          <div>
-            <label className="label">เงินโครงการเหลือ หลังขออนุมัติครั้งนี้ (บาท)</label>
-            <input
-              readOnly
-              value={selected ? formatBaht(remaining) : ""}
-              placeholder="เลือกโครงการก่อน"
-              className="input w-full bg-slate-50 text-right font-bold text-emerald-700"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2 className="card-title">รายการวัสดุ อุปกรณ์ (หน้า 2 ของเอกสาร)</h2>
+        <p className="mb-2 text-xs text-slate-500">
+          กรอกรายการ จำนวน หน่วยนับ ราคา/หน่วย แล้วเลือกประเภทรายจ่ายในช่อง “หมายเหตุ” — ประเภทใช้สรุปงบภายในระบบ ไม่พิมพ์ในบันทึกข้อความ (ช่องหมายเหตุในเอกสารเว้นว่างไว้) ·
+          รายการที่ไม่มีจำนวน/ราคาต่อหน่วย (เช่น ค่าจ้างรายเดือน) ให้ใส่จำนวน 1 และราคาเท่ายอดเงิน · ตารางเริ่มที่หน้า 1 ถ้าไม่พอจะต่อหน้า 2
+        </p>
         <datalist id="approval-detail-suggestions">
           {detailSuggestions.map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>
         <datalist id="approval-item-name-suggestions">
-          {itemNameSuggestions.map((n) => (
+          {[...new Set([...itemNameSuggestions, ...detailSuggestions])].map((n) => (
             <option key={n} value={n} />
           ))}
         </datalist>
@@ -865,8 +695,16 @@ export function ApprovalForm({
                   <span className="text-slate-500">จำนวนเงิน (บาท)</span>
                   <span className="font-semibold text-slate-700">{total > 0 ? formatBaht(total) : "-"}</span>
                 </div>
-                <label className="label mt-3">หมายเหตุ</label>
-                <input value={row.note} onChange={(e) => updateItemRow(i, { note: e.target.value })} className="input w-full" />
+                <label className="label mt-3">หมายเหตุ (ประเภทรายจ่าย)</label>
+                <select value={row.cat} onChange={(e) => updateItemRow(i, { cat: e.target.value })} className="input w-full">
+                  <option value="">-- เลือกประเภท --</option>
+                  {EXPENSE_CATEGORIES.map((c, k) => (
+                    <option key={k} value={String(k)}>
+                      {c.short}
+                    </option>
+                  ))}
+                </select>
+                {row.cat !== "" && <p className="mt-1 text-xs text-slate-400">{EXPENSE_CATEGORIES[Number(row.cat)]?.hint}</p>}
               </div>
             );
           })}
@@ -879,8 +717,8 @@ export function ApprovalForm({
             + เพิ่มรายการ
           </button>
           <div className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-2 text-sm">
-            <span className="font-semibold text-slate-600">รวมทั้งหมด (บาท)</span>
-            <span className="font-bold text-emerald-700">{formatBaht(itemsGrandTotal)}</span>
+            <span className="font-semibold text-slate-600">รวมทั้งสิ้น (บาท)</span>
+            <span className="font-bold text-red-600">{formatBaht(itemsGrandTotal)}</span>
           </div>
         </div>
 
@@ -893,7 +731,7 @@ export function ApprovalForm({
                 <th className="w-24 px-2 py-2">หน่วยนับ</th>
                 <th className="w-28 px-2 py-2">ราคา/หน่วย</th>
                 <th className="w-28 px-2 py-2">จำนวนเงิน</th>
-                <th className="w-32 px-2 py-2">หมายเหตุ</th>
+                <th className="w-44 px-2 py-2">หมายเหตุ</th>
                 <th className="w-10 px-2 py-2"></th>
               </tr>
             </thead>
@@ -915,8 +753,15 @@ export function ApprovalForm({
                       <input type="number" step="0.01" value={row.unitPrice} onChange={(e) => updateItemRow(i, { unitPrice: e.target.value })} className="input w-full text-center" />
                     </td>
                     <td className="px-2 py-1 text-right font-medium text-slate-700">{total > 0 ? formatBaht(total) : ""}</td>
-                    <td className="px-2 py-1">
-                      <input value={row.note} onChange={(e) => updateItemRow(i, { note: e.target.value })} className="input w-full" />
+                    <td className="px-2 py-1 align-top">
+                      <select value={row.cat} onChange={(e) => updateItemRow(i, { cat: e.target.value })} aria-label={`ประเภทรายจ่ายรายการที่ ${i + 1}`} className="input w-full">
+                        <option value="">-- เลือกประเภท --</option>
+                        {EXPENSE_CATEGORIES.map((c, k) => (
+                          <option key={k} value={String(k)} title={c.hint}>
+                            {c.short}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-2 py-1 text-center">
                       <button
@@ -937,9 +782,9 @@ export function ApprovalForm({
             <tfoot className="bg-slate-50">
               <tr>
                 <td colSpan={4} className="px-2 py-2 text-right text-xs font-semibold text-slate-600">
-                  รวมทั้งหมด
+                  รวมทั้งสิ้น
                 </td>
-                <td className="px-2 py-2 text-right font-bold text-emerald-700">{formatBaht(itemsGrandTotal)}</td>
+                <td className="px-2 py-2 text-right font-bold text-red-600">{formatBaht(itemsGrandTotal)}</td>
                 <td colSpan={2} />
               </tr>
             </tfoot>
@@ -954,6 +799,27 @@ export function ApprovalForm({
         >
           + เพิ่มรายการ
         </button>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label">เงินโครงการทั้งสิ้น (บาท)</label>
+            <input
+              readOnly
+              value={selected ? formatBaht(selected.budget) : ""}
+              placeholder="เลือกโครงการก่อน"
+              className="input w-full bg-slate-50 text-right"
+            />
+          </div>
+          <div>
+            <label className="label">เงินโครงการเหลือ หลังขออนุมัติครั้งนี้ (บาท)</label>
+            <input
+              readOnly
+              value={selected ? formatBaht(remaining) : ""}
+              placeholder="เลือกโครงการก่อน"
+              className="input w-full bg-slate-50 text-right font-bold text-emerald-700"
+            />
+          </div>
+        </div>
       </section>
 
       <div className="flex justify-end gap-3">

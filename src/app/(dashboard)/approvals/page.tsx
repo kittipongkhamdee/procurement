@@ -4,6 +4,7 @@
 // ฯลฯ — ดู /root/.claude/plans) หน้า /approvals/new (ฟอร์มสร้างใหม่) และ /approvals/[id]/pdf
 // (พิมพ์ PDF) ยังคงเป็น Server Component เดิม ไม่แตะ — ใช้งานไม่บ่อยเท่าหน้ารายการนี้
 
+import { isUnifiedItems } from "@/lib/expense-categories";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
@@ -486,7 +487,9 @@ function ApprovalDetailModal({ approval: a }: { approval: Approval }) {
     ["ความเห็นรองผู้อำนวยการ", a.deputy_decision ? `${a.deputy_decision}${a.deputy_note ? ` — ${a.deputy_note}` : ""}` : "-"],
     ["ความเห็นผู้อำนวยการ", a.approved_by_name ? `${a.status}${a.approve_note ? ` — ${a.approve_note}` : ""}` : "-"],
   ];
-  const summary = (a.summary_items ?? []).filter((r) => r.amount != null || r.note);
+  // บันทึกที่ใช้ตารางเดียว: รายการ (พร้อมประเภทในวงเล็บ) แทนทั้งตารางสรุปและรายการวัสดุเดิม
+  const unified = isUnifiedItems(items ?? []);
+  const summary = unified ? [] : (a.summary_items ?? []).filter((r) => r.amount != null || r.note);
 
   return (
     <Modal
@@ -536,7 +539,7 @@ function ApprovalDetailModal({ approval: a }: { approval: Approval }) {
       )}
       {items && items.length > 0 && (
         <div className="mt-4">
-          <h3 className="mb-2 text-sm font-semibold text-navy-800">รายการวัสดุ</h3>
+          <h3 className="mb-2 text-sm font-semibold text-navy-800">{unified ? "รายการเงินที่ขออนุมัติ" : "รายการวัสดุ"}</h3>
           <div className="overflow-x-auto rounded-md border border-slate-200">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500">
