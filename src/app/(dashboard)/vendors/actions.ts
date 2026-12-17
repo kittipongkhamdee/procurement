@@ -27,6 +27,36 @@ export async function createVendor(formData: FormData): Promise<{ error?: string
   return {};
 }
 
+/** แก้ไขข้อมูลร้านค้า/ผู้รับจ้างทั้งรายการ (ชื่อ เลขผู้เสียภาษี ที่อยู่ โทรศัพท์ ประเภทผู้รับเงิน สถานะ VAT) — สิทธิ์จริงบังคับที่ RLS */
+export async function updateVendor(id: string, formData: FormData): Promise<{ error?: string }> {
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) return { error: "กรุณากรอกชื่อผู้ขาย/ร้านค้า" };
+  const text = (k: string) => String(formData.get(k) ?? "").trim() || null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proc_vendors")
+    .update({
+      name,
+      tax_id: text("tax_id"),
+      house_no: text("house_no"),
+      moo: text("moo"),
+      tambon: text("tambon"),
+      amphoe: text("amphoe"),
+      province: text("province"),
+      zipcode: text("zipcode"),
+      phone: text("phone"),
+      vat_registered: parseVat(formData.get("vat_registered")),
+      vendor_kind: parseKind(formData.get("vendor_kind")),
+    })
+    .eq("id", id)
+    .select("id");
+  if (error) return { error: error.message.includes("row-level") ? "ไม่มีสิทธิ์แก้ไขร้านค้า" : error.message };
+  if (!data?.length) return { error: "บันทึกไม่สำเร็จ (ไม่มีสิทธิ์แก้ไข หรือไม่พบร้านค้า)" };
+  revalidatePath("/vendors");
+  revalidatePath("/supplies/procurement-register");
+  return {};
+}
+
 /** ประเภทผู้รับเงิน (ใช้คำนวณภาษีหัก ณ ที่จ่าย): บุคคลธรรมดา / นิติบุคคล / ไม่ระบุ */
 function parseKind(v: FormDataEntryValue | null): "person" | "company" | null {
   return v === "person" ? "person" : v === "company" ? "company" : null;
