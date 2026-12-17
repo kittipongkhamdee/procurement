@@ -226,6 +226,7 @@ export default function VendorsPage() {
           <table className="table-base">
             <thead>
               <tr>
+                <th className="w-12 text-center">ที่</th>
                 <th>ชื่อผู้ขาย/ร้านค้า</th>
                 <th>เลขประจำตัวผู้เสียภาษี</th>
                 <th>ประเภทผู้รับเงิน</th>
@@ -236,8 +237,9 @@ export default function VendorsPage() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((v) => (
+              {shown.map((v, i) => (
                 <tr key={vendorSig(v)}>
+                  <td className="text-center text-slate-400">{i + 1}</td>
                   <td className="font-medium text-slate-900">{v.name}</td>
                   <td>{v.tax_id ?? "-"}</td>
                   <td>
@@ -283,7 +285,7 @@ export default function VendorsPage() {
               ))}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="table-empty">
+                  <td colSpan={8} className="table-empty">
                     {vendors.length === 0 ? "ยังไม่มีข้อมูล" : "ไม่พบรายการที่ค้นหา"}
                   </td>
                 </tr>
