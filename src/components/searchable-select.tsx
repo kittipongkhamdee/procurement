@@ -18,6 +18,7 @@ export function SearchableSelect({
   placeholder = "-- เลือก --",
   searchPlaceholder = "พิมพ์ค้นหา...",
   className = "",
+  addNew,
 }: {
   options: SearchableOption[];
   value?: string;
@@ -27,6 +28,8 @@ export function SearchableSelect({
   placeholder?: string;
   searchPlaceholder?: string;
   className?: string;
+  /** ปุ่มท้ายรายการ "+ เพิ่ม…ใหม่" — ส่งคำที่พิมพ์ค้นหาไว้ให้ (เช่น เปิดฟอร์มเพิ่มร้านค้าโดยเติมชื่อให้) */
+  addNew?: { label: string; onClick: (query: string) => void };
 }) {
   const [inner, setInner] = useState(defaultValue ?? "");
   const current = value ?? inner;
@@ -133,6 +136,22 @@ export function SearchableSelect({
               </li>
             ))}
           </ul>
+          {addNew && (
+            <div className="border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  addNew.onClick(query.trim());
+                  setOpen(false);
+                  setQuery("");
+                }}
+                className="w-full px-3 py-2 text-left text-sm font-medium text-navy-800 hover:bg-slate-50"
+              >
+                + {addNew.label}
+                {query.trim() ? ` “${query.trim()}”` : ""}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

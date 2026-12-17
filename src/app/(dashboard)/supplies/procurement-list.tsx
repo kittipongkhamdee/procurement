@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ReceiptTypeSelect } from "@/components/receipt-type-select";
 import { isUnifiedItems } from "@/lib/expense-categories";
-import { SearchableSelect } from "@/components/searchable-select";
+import { VendorField, type CreatedVendor } from "@/components/quick-add-vendor";
 import { RECEIPT_TYPES, addWorkingDays } from "@/lib/w119";
 import { approvalUsage } from "@/lib/approval-budget";
 import { useAuth } from "@/lib/AuthContext";
@@ -122,6 +122,7 @@ function ProcurementModal({
   type,
   request,
   lookups,
+  onVendorsChanged,
   itemSuggestions,
   suggestedNo,
   onSaved,
@@ -131,6 +132,8 @@ function ProcurementModal({
   w804?: boolean;
   request: Request | null;
   lookups: Lookups;
+  /** รีโหลดรายชื่อร้านค้า (หลังเพิ่มร้านใหม่จากในฟอร์ม) */
+  onVendorsChanged: () => Promise<void>;
   itemSuggestions: ItemSuggestions | null;
   suggestedNo: string;
   onSaved: () => void;
@@ -223,8 +226,8 @@ function ProcurementModal({
   // ยอดสุทธิ (หลังส่วนลด รวมภาษี) — ใช้ตรวจวงเงินอนุมัติ/ว 804 ตรงกับฝั่ง server
   const total = computeTotals(itemRowsTotal(items), parseFloat(discount) || 0, vatType).net;
   // เลือกร้านค้า → ตั้งค่าภาษีตามสถานะจดทะเบียน VAT ของร้าน (ถ้าบันทึกไว้)
-  function onVendorChange(id: string) {
-    const v = lookups.vendors.find((x) => x.id === id);
+  function onVendorChange(id: string, created?: CreatedVendor) {
+    const v = created ?? lookups.vendors.find((x) => x.id === id);
     if (v?.vat_registered === false) setVatType("none");
     else if (v?.vat_registered === true && vatType === "none") setVatType("include");
   }
@@ -608,20 +611,22 @@ function ProcurementModal({
                   <div className="sm:col-span-2">
                     <label className="label">ร้านค้า / ผู้ขาย</label>
                     {x ? (
-                      <SearchableSelect
+                      <VendorField
                         value={x.vendorId}
                         onChange={(v) => patchX({ vendorId: v })}
+                        onVendorCreated={onVendorsChanged}
                         options={lookups.vendors.map((v) => ({ value: v.id, label: v.name, disabled: v.id !== x.vendorId && (v.id === primaryVendorId || extraVendors.some((r) => r.vendorId === v.id)) }))}
                         placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
                         searchPlaceholder="พิมพ์ชื่อร้านค้าเพื่อค้นหา..."
                       />
                     ) : (
-                      <SearchableSelect
+                      <VendorField
                         name="vendor_id"
-                        defaultValue={primaryInit.vendorId}
-                        onChange={(v) => {
+                        value={primaryVendorId}
+                        onVendorCreated={onVendorsChanged}
+                        onChange={(v, created) => {
                           setPrimaryVendorId(v);
-                          onVendorChange(v);
+                          onVendorChange(v, created);
                         }}
                         options={lookups.vendors.map((v) => ({ value: v.id, label: v.name, disabled: v.id !== primaryVendorId && extraVendors.some((r) => r.vendorId === v.id) }))}
                         placeholder="-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --"
@@ -809,15 +814,19 @@ function ProcurementModal({
           <legend className="mb-2 text-sm font-semibold text-navy-800">{terms.party} / การส่งมอบ</legend>
           <div className="sm:col-span-2">
             <label className="label">{terms.party} (ร้านค้า)</label>
-            <SearchableSelect
+            <VendorField
               name="vendor_id"
-              defaultValue={request?.vendor_id ?? ""}
-              onChange={onVendorChange}
+              value={primaryVendorId}
+              onVendorCreated={onVendorsChanged}
+              onChange={(v, created) => {
+                setPrimaryVendorId(v);
+                onVendorChange(v, created);
+              }}
               options={lookups.vendors.map((v) => ({ value: v.id, label: v.name }))}
               placeholder={`-- เลือกจากรายชื่อร้านค้า/ผู้ขาย (พิมพ์ค้นหาได้) --`}
               searchPlaceholder={`พิมพ์ชื่อ${terms.party}หรือร้านค้าเพื่อค้นหา...`}
             />
-            <p className="mt-1 text-xs text-slate-500">เพิ่มร้านค้าใหม่ได้ที่เมนู ข้อมูลตั้งต้น → ร้านค้า/ผู้ขาย</p>
+            <p className="mt-1 text-xs text-slate-500">ไม่มีร้านที่ต้องการ กด “+ เพิ่มร้านค้าใหม่” เพื่อเพิ่มและเลือกจากในฟอร์มนี้ได้เลย</p>
           </div>
           <div>
             <label className="label">
@@ -1272,6 +1281,12 @@ export function ProcurementList({ type, title, subtitle, w804 = false }: { type:
     });
   }, [type, method]);
 
+  // เพิ่มร้านค้าใหม่จากในฟอร์ม → โหลดเฉพาะรายชื่อร้านค้าใหม่ (ไม่รีโหลดทั้งหน้า ไม่กระทบข้อมูลที่กำลังกรอก)
+  const refreshVendors = useCallback(async () => {
+    const { data } = await createClient().from("proc_vendors").select("id, name, vat_registered").order("name");
+    setLookups((l) => ({ ...l, vendors: data ?? l.vendors }));
+  }, []);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     reload();
@@ -1316,7 +1331,7 @@ export function ProcurementList({ type, title, subtitle, w804 = false }: { type:
         {!approvedOf(r) && <span className="badge-amber !text-sm whitespace-nowrap">บันทึกขออนุมัติยังไม่อนุมัติ</span>}
         <SheetsModal type={type} request={r} approved={approvedOf(r)} issued={issuedIds.has(r.id)} />
         {isProcStaff && (
-          <ProcurementModal type={type} w804={w804} request={r} lookups={lookups} itemSuggestions={itemSuggestions} suggestedNo="" onSaved={reload} />
+          <ProcurementModal type={type} w804={w804} request={r} lookups={lookups} onVendorsChanged={refreshVendors} itemSuggestions={itemSuggestions} suggestedNo="" onSaved={reload} />
         )}
         {isAdmin && (
           <button type="button" onClick={() => handleDelete(r)} title="ลบ" className="btn-danger btn-sm">
@@ -1343,7 +1358,7 @@ export function ProcurementList({ type, title, subtitle, w804 = false }: { type:
           </p>
         </div>
         {isProcStaff && (
-          <ProcurementModal type={type} w804={w804} request={null} lookups={lookups} itemSuggestions={itemSuggestions} suggestedNo={nextDocNo} onSaved={reload} />
+          <ProcurementModal type={type} w804={w804} request={null} lookups={lookups} onVendorsChanged={refreshVendors} itemSuggestions={itemSuggestions} suggestedNo={nextDocNo} onSaved={reload} />
         )}
       </div>
 

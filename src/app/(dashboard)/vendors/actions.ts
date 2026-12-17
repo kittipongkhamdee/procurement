@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
-export async function createVendor(formData: FormData): Promise<{ error?: string }> {
+export async function createVendor(formData: FormData): Promise<{ error?: string; id?: string }> {
   const supabase = await createClient();
 
-  const { error } = await supabase.from("proc_vendors").insert({
+  const { data: created, error } = await supabase.from("proc_vendors").insert({
     name: String(formData.get("name") ?? ""),
     tax_id: String(formData.get("tax_id") ?? "") || null,
     house_no: String(formData.get("house_no") ?? "") || null,
@@ -18,13 +18,13 @@ export async function createVendor(formData: FormData): Promise<{ error?: string
     phone: String(formData.get("phone") ?? "") || null,
     vat_registered: parseVat(formData.get("vat_registered")),
     vendor_kind: parseKind(formData.get("vendor_kind")),
-  });
+  }).select("id").single();
 
   // RLS blocks this for non-staff roles (teacher/director) — expected, not a bug
   // คืน { error } แทน throw — production ของ Next ซ่อนข้อความ error ที่ throw (ขึ้น React error #441)
   if (error) return { error: error.message.includes("row-level") ? "ไม่มีสิทธิ์เพิ่มร้านค้า" : error.message };
   revalidatePath("/vendors");
-  return {};
+  return { id: created?.id };
 }
 
 /** แก้ไขข้อมูลร้านค้า/ผู้รับจ้างทั้งรายการ (ชื่อ เลขผู้เสียภาษี ที่อยู่ โทรศัพท์ ประเภทผู้รับเงิน สถานะ VAT) — สิทธิ์จริงบังคับที่ RLS */
