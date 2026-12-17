@@ -390,9 +390,9 @@ function OpinionBoxes({ data, size }: { data: ApprovalPdfData; size: number }) {
         <View style={[cellStyle, { borderRightWidth: 0.8, borderColor: INK }]}>
           <OpinionTitle no={1} title="ความเห็นงานแผนงาน" />
           <Text style={line}>{t("- ตรวจสอบแล้วมีโครงการ")}</Text>
-          <FieldRow size={size} prefix="- เงินโครงการทั้งสิ้น" value={data.budget != null ? formatBaht(data.budget) : ""} suffix="บาท" valueWidth={74} align="right" rowGap={0} />
-          <FieldRow size={size} prefix="- เงินขอใช้ครั้งนี้" value={data.blank ? "" : formatBaht(data.requested_amount)} suffix="บาท" valueWidth={86} align="right" rowGap={0} />
-          <FieldRow size={size} prefix="- เงินโครงการเหลือ" value={data.remaining != null ? formatBaht(data.remaining) : ""} suffix="บาท" valueWidth={80} align="right" rowGap={0} />
+          <FieldRow size={size} prefix="เงินโครงการทั้งสิ้น" value={data.budget != null ? formatBaht(data.budget) : ""} suffix="บาท" valueWidth={74} align="right" rowGap={0} />
+          <FieldRow size={size} prefix="เงินขอใช้ครั้งนี้" value={data.blank ? "" : formatBaht(data.requested_amount)} suffix="บาท" valueWidth={86} align="right" rowGap={0} />
+          <FieldRow size={size} prefix="เงินโครงการเหลือ" value={data.remaining != null ? formatBaht(data.remaining) : ""} suffix="บาท" valueWidth={80} align="right" rowGap={0} />
           <SignOff size={size} name={data.signer_planning} />
         </View>
         <View style={cellStyle}>
