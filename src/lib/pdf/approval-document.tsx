@@ -109,6 +109,8 @@ type FieldRowProps = {
   width?: number;
   /** ความกว้างคงที่ของช่องค่า (บรรทัดเดียว) แทนการยืดเต็มบรรทัด */
   valueWidth?: number;
+  /** ความกว้างคงที่ของป้ายหน้า — ใช้จัดหลายแถวให้ช่องค่าและป้ายท้าย (เช่น "บาท") ตรงกัน */
+  prefixWidth?: number;
   align?: "left" | "center" | "right";
   /** ระยะห่างใต้แถว (ค่าเริ่มต้น 2pt) */
   rowGap?: number;
@@ -152,13 +154,20 @@ function FieldRow({
   indent = 0,
   width = CONTENT_W,
   valueWidth,
+  prefixWidth,
   align = "left",
   rowGap = 1.5,
   minLines = 1,
 }: FieldRowProps) {
   const pSize = prefixSize ?? size;
   const prefixEl = prefix ? (
-    <Text style={[prefixBold ? styles.bold : {}, { fontSize: pSize, marginRight: GAP }]}>{t(prefix)}</Text>
+    prefixWidth ? (
+      <View style={{ width: prefixWidth, marginRight: GAP }}>
+        <Text style={[prefixBold ? styles.bold : {}, { fontSize: pSize }]}>{t(prefix)}</Text>
+      </View>
+    ) : (
+      <Text style={[prefixBold ? styles.bold : {}, { fontSize: pSize, marginRight: GAP }]}>{t(prefix)}</Text>
+    )
   ) : null;
   const suffixEl = suffix ? <Text style={{ fontSize: size, marginLeft: GAP }}>{t(suffix)}</Text> : null;
 
@@ -347,7 +356,8 @@ function OpinionTitle({ no, title }: { no: number; title: string }) {
 
 /** ลงชื่อในกรอบความเห็น: "(ลงชื่อ) ………" โดยเส้นจุดยาวเท่าความกว้างของชื่อในวงเล็บ (ยังไม่มีชื่อ = ความกว้างเริ่มต้น),
  * ชื่อในวงเล็บและตำแหน่งจัดกึ่งกลางใต้เส้นจุด — ทั้งก้อนจัดกึ่งกลางช่อง */
-function SignOff({ name, role, size = FS_BOX }: { name: string | null; role?: string; size?: number }) {
+/** ขนาดกรอบลงชื่อ (ใช้จัดตำแหน่ง "(ลงชื่อ)" ของหลายกรอบให้ตรงกัน) */
+function signOffGeometry(name: string | null, role: string | undefined, size: number) {
   const prefixW = measureText("(ลงชื่อ)", size) + GAP;
   const nameText = name ? `(${name})` : "";
   const nameW = nameText ? measureText(nameText, size) + 6 : SIGN_BLANK_W;
@@ -355,11 +365,17 @@ function SignOff({ name, role, size = FS_BOX }: { name: string | null; role?: st
   const roleW = role ? measureText(role, size) + 6 : 0;
   const textW = Math.min(Math.max(dotsW, roleW), CELL_W);
   const dotsCenter = prefixW + dotsW / 2;
-  // ถ้าตำแหน่งยาวกว่าเส้นจุดมาก ข้อความกึ่งกลางจะล้นซ้ายของแถวลงชื่อ → เลื่อนทั้งก้อนไปทางขวาให้พอดี
+  // ถ้าตำแหน่งยาวกว่าเส้นจุดมาก ข้อความกึ่งกลางจะล้นซ้ายของแถวลงชื่อ — เลื่อนทั้งก้อนขวาเท่าที่ล้น
   const shift = Math.max(0, textW / 2 - dotsCenter);
   const blockW = shift + Math.max(prefixW + dotsW, dotsCenter + textW / 2);
+  return { prefixW, nameText, dotsW, textW, dotsCenter, shift, blockW };
+}
+
+/** left = ระยะจากขอบซ้ายของช่อง (pt) ให้ก้อนลงชื่อเริ่มตรงนี้ แทนการจัดกึ่งกลางช่อง — ใช้ให้ "(ลงชื่อ)" ของกรอบบน/ล่างในคอลัมน์เดียวกันตรงกัน */
+function SignOff({ name, role, size = FS_BOX, left }: { name: string | null; role?: string; size?: number; left?: number }) {
+  const { prefixW, nameText, dotsW, textW, dotsCenter, shift, blockW } = signOffGeometry(name, role, size);
   return (
-    <View style={{ alignSelf: "center", width: blockW, marginTop: 1, lineHeight: 1.05 }}>
+    <View style={[{ width: blockW, marginTop: 1, lineHeight: 1.05 }, left != null ? { alignSelf: "flex-start", marginLeft: left } : { alignSelf: "center" }]}>
       <View style={{ marginLeft: shift }}>
         <FieldRow prefix="(ลงชื่อ)" value="" valueWidth={dotsW} width={prefixW + dotsW} size={size} rowGap={0} />
       </View>
@@ -384,16 +400,27 @@ function OpinionBoxes({ data, size }: { data: ApprovalPdfData; size: number }) {
   const rejected = data.status === "ไม่อนุมัติ";
   const d = data.approved_at ? new Date(data.approved_at) : null;
   const line = { marginBottom: 0 };
+  // กรอบ ๑: เงินโครงการทั้งสิ้น/ขอใช้ครั้งนี้/เหลือ — ป้ายหน้าและช่องตัวเลขกว้างเท่ากัน ให้ "บาท" ตรงแนวเดียวกัน
+  const moneyRows: [string, string][] = [
+    ["เงินโครงการทั้งสิ้น", data.budget != null ? formatBaht(data.budget) : ""],
+    ["เงินขอใช้ครั้งนี้", data.blank ? "" : formatBaht(data.requested_amount)],
+    ["เงินโครงการเหลือ", data.remaining != null ? formatBaht(data.remaining) : ""],
+  ];
+  const moneyPrefixW = Math.max(...moneyRows.map(([p]) => measureText(p, size))) + 2;
+  const moneyValueW = Math.max(74, ...moneyRows.map(([, v]) => measureText(v, size) + 10));
+  // "(ลงชื่อ)" ของกรอบ ๑ ชิดซ้ายเท่ากับกรอบ ๓ (รองผู้อำนวยการ — มีบรรทัดตำแหน่งยาว ก้อนลงชื่อกว้างกว่าจึงเริ่มซ้ายกว่า)
+  const deputyRole = `รองผู้อำนวยการ${data.school_name}`;
+  const planSignLeft = Math.max(0, (CELL_W - signOffGeometry(data.signer_deputy, deputyRole, size).blockW) / 2);
   return (
     <View style={{ borderWidth: 0.8, borderColor: INK, fontSize: size, lineHeight: 1.05 }} wrap={false}>
       <View style={{ flexDirection: "row", borderBottomWidth: 0.8, borderColor: INK }}>
         <View style={[cellStyle, { borderRightWidth: 0.8, borderColor: INK }]}>
           <OpinionTitle no={1} title="ความเห็นงานแผนงาน" />
           <Text style={line}>{t("- ตรวจสอบแล้วมีโครงการ")}</Text>
-          <FieldRow size={size} prefix="เงินโครงการทั้งสิ้น" value={data.budget != null ? formatBaht(data.budget) : ""} suffix="บาท" valueWidth={74} align="right" rowGap={0} />
-          <FieldRow size={size} prefix="เงินขอใช้ครั้งนี้" value={data.blank ? "" : formatBaht(data.requested_amount)} suffix="บาท" valueWidth={86} align="right" rowGap={0} />
-          <FieldRow size={size} prefix="เงินโครงการเหลือ" value={data.remaining != null ? formatBaht(data.remaining) : ""} suffix="บาท" valueWidth={80} align="right" rowGap={0} />
-          <SignOff size={size} name={data.signer_planning} />
+          {moneyRows.map(([prefix, value]) => (
+            <FieldRow key={prefix} size={size} prefix={prefix} prefixWidth={moneyPrefixW} value={value} suffix="บาท" valueWidth={moneyValueW} align="right" rowGap={0} />
+          ))}
+          <SignOff size={size} name={data.signer_planning} left={planSignLeft} />
         </View>
         <View style={cellStyle}>
           <OpinionTitle no={2} title="ความเห็นเจ้าหน้าที่การเงิน" />
