@@ -27,8 +27,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (materialSheet && !data.requisition_exists && sheets.length === 1 && sheets[0] === materialSheet.no) {
     return NextResponse.json({ error: "ยังไม่ได้เบิกวัสดุ — ทำรายการที่เมนูบัญชีวัสดุก่อน แล้วจึงพิมพ์ใบเบิกพัสดุ" }, { status: 403 });
   }
-  const buffer = await renderProcurementSetPdf(data, sheets);
-  const name = `${data.doc_type}-${data.doc_no}${sheets.length === 1 ? `-แผ่น${sheets[0]}` : ""}.pdf`;
+  // ?receipt=net — ใบสำคัญรับเงินแบบหักภาษี ณ ที่จ่าย/ค่าปรับ (ยอดสุทธิ); ไม่ส่ง = ยอดเต็ม
+  const receiptNet = new URL(request.url).searchParams.get("receipt") === "net";
+  const buffer = await renderProcurementSetPdf(data, sheets, receiptNet);
+  const name = `${data.doc_type}-${data.doc_no}${sheets.length === 1 ? `-แผ่น${sheets[0]}` : ""}${receiptNet ? "-หักภาษี" : ""}.pdf`;
   return new NextResponse(new Uint8Array(buffer), {
     headers: { "Cache-Control": "no-store", "Content-Type": "application/pdf", "Content-Disposition": contentDisposition("inline", name) },
   });

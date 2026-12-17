@@ -35,6 +35,8 @@ export type PaymentReceiptData = {
   };
   /** รายการและจำนวนเงิน (บาท) — ว่างได้ (พิมพ์เป็นแบบฟอร์มเปล่า) */
   items: { label: string; amount: number }[];
+  /** รายการหักที่แสดงต่อจากรายการ (เช่น ภาษีหัก ณ ที่จ่าย ค่าปรับ) — ใส่แล้วยอดรวมเป็น "รวมเงินสุทธิ" (ส่ง total = ยอดสุทธิมาด้วย) */
+  deductions?: { label: string; amount: number }[];
   /** ยอดรวม — ไม่ส่ง = รวมจากรายการ; ไม่มีรายการ = เว้นว่าง */
   total?: number | null;
   payer_name: string | null;
@@ -72,7 +74,10 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
   const p = d.payee;
   const { line1, line2 } = schoolLines(d.school_address);
   const total = d.total ?? (d.items.length ? d.items.reduce((s, i) => s + i.amount, 0) : null);
-  const rows = Math.max(MIN_ROWS, d.items.length);
+  const deductions = d.deductions ?? [];
+  // รายการ + รายการหัก (ต่อท้ายรายการ ไม่ใส่เลขลำดับ) แล้วเติมแถวว่างเส้นประให้ครบ
+  const lines = [...d.items.map((it) => ({ ...it, no: true })), ...deductions.map((it) => ({ ...it, no: false }))];
+  const rows = Math.max(MIN_ROWS, lines.length);
   const col = { no: 52, baht: 78, sat: 40 };
   const border = { borderBottomWidth: 0.6, borderBottomStyle: "dashed" as const };
   const cell = { paddingHorizontal: 3, paddingTop: 1, paddingBottom: 2 };
@@ -118,11 +123,12 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
         </View>
         {/* รายการ + แถวว่างเส้นประ */}
         {Array.from({ length: rows }).map((_, i) => {
-          const it = d.items[i];
+          const it = lines[i];
           const a = it ? split(it.amount) : null;
+          const itemNo = it?.no ? lines.slice(0, i + 1).filter((l) => l.no).length : 0;
           return (
             <View key={i} style={[{ flexDirection: "row", minHeight: 24 }, border]} wrap={false}>
-              <Text style={[{ width: col.no, textAlign: "center", borderRightWidth: 0.8 }, cell]}>{it ? `${i + 1}.` : ""}</Text>
+              <Text style={[{ width: col.no, textAlign: "center", borderRightWidth: 0.8 }, cell]}>{it?.no ? `${itemNo}.` : ""}</Text>
               <Text style={[{ flex: 1, borderRightWidth: 0.8 }, cell]}>{it ? t(it.label) : ""}</Text>
               <Text style={[{ width: col.baht, textAlign: "right", borderRightWidth: 0.8 }, cell]}>{a?.baht ?? ""}</Text>
               <Text style={[{ width: col.sat, textAlign: "center" }, cell]}>{a?.satang ?? ""}</Text>
@@ -131,7 +137,7 @@ export function PaymentReceiptPage({ data: d }: { data: PaymentReceiptData }) {
         })}
         {/* รวมเงิน */}
         <View style={{ flexDirection: "row", borderBottomWidth: 0.8 }} wrap={false}>
-          <Text style={[{ flex: 1, textAlign: "right", fontWeight: "bold", borderRightWidth: 0.8 }, cell]}>{t("รวมเงิน")}</Text>
+          <Text style={[{ flex: 1, textAlign: "right", fontWeight: "bold", borderRightWidth: 0.8 }, cell]}>{t(deductions.length > 0 ? "รวมเงินสุทธิ" : "รวมเงิน")}</Text>
           <Text style={[{ width: col.baht, textAlign: "right", fontWeight: "bold", borderRightWidth: 0.8 }, cell]}>{total != null ? split(total).baht : ""}</Text>
           <Text style={[{ width: col.sat, textAlign: "center", fontWeight: "bold" }, cell]}>{total != null ? split(total).satang : ""}</Text>
         </View>

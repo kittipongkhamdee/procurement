@@ -284,7 +284,7 @@ function ItemTable({
 
 const num = (n: number | null | undefined) => (n == null ? "" : Number.isInteger(Number(n)) ? Number(n).toLocaleString("th-TH") : formatBaht(Number(n)));
 
-export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementSetData; sheets?: number[] }) {
+export function ProcurementSetDocument({ data: d, sheets, receiptNet = false }: { data: ProcurementSetData; sheets?: number[]; /** ใบสำคัญรับเงิน: พิมพ์แบบหักภาษี ณ ที่จ่าย/ค่าปรับ (ยอดสุทธิ) — ไม่ส่ง = ยอดเต็ม */ receiptNet?: boolean }) {
   const materials = d.items.filter((i) => i.item_class === "material" && i.name);
   const keys = procurementSheets(d.doc_type, d.method === "w804", d.items.length, materials.length > 0 && !!d.requisition_exists).filter((x) => !sheets || sheets.length === 0 || sheets.includes(x.no)).map((x) => x.key);
   const show = (k: SheetKey) => keys.includes(k);
@@ -1085,7 +1085,15 @@ export function ProcurementSetDocument({ data: d, sheets }: { data: ProcurementS
               Math.abs(itemsSum - d.amount) < 0.005 && d.items.some((i) => i.name)
                 ? d.items.filter((i) => i.name).map((i) => ({ label: i.name ?? "", amount: i.total ?? (i.qty ?? 0) * (i.unit_price ?? 0) }))
                 : [{ label: d.item_name, amount: d.amount }],
-            total: d.amount,
+            // แบบหักภาษี: ต่อจากรายการแสดง "หักภาษี ณ ที่จ่าย" และ "หักค่าปรับ" (ถ้ามี) ยอดรวมเป็นยอดสุทธิเท่ากับใบเบิกจ่าย
+            // (ร้านที่ไม่ระบุประเภทผู้รับเงินและยอด 500–9,999 บาท คำนวณภาษีไม่ได้ จึงไม่แสดงบรรทัดภาษี)
+            deductions: receiptNet
+              ? [
+                  ...(whtAmount != null && whtAmount > 0 ? [{ label: "หัก ภาษี ณ ที่จ่าย ร้อยละ 1", amount: whtAmount }] : []),
+                  ...(fineTotal > 0 ? [{ label: `หักค่าปรับ (ส่งมอบเกินกำหนด ${lateDays} วัน)`, amount: fineTotal }] : []),
+                ]
+              : [],
+            total: receiptNet ? payableNet : d.amount,
             payer_name: d.finance_officer ?? null,
           }}
         />

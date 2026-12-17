@@ -114,8 +114,8 @@ function formatBaht(n: number) {
   return n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function pdfHref(id: string, sheet?: number) {
-  return `/supplies/procurement/${id}/pdf${sheet ? `?sheets=${sheet}` : ""}`;
+function pdfHref(id: string, sheet?: number, receiptNet = false) {
+  return `/supplies/procurement/${id}/pdf${sheet ? `?sheets=${sheet}${receiptNet ? "&receipt=net" : ""}` : ""}`;
 }
 
 function ProcurementModal({
@@ -1179,6 +1179,24 @@ function SheetsModal({ type, request, approved, issued }: { type: ProcurementTyp
               <PrinterIcon className="h-4 w-4" />
               แผ่นที่ {s.no} · {s.label} (รออนุมัติ)
             </span>
+          ) : s.key === "payment_receipt" ? (
+          // ใบสำคัญรับเงิน: เลือกพิมพ์ยอดเต็ม หรือแบบหักภาษี ณ ที่จ่าย/ค่าปรับ (ยอดสุทธิ ตรงกับใบเบิกจ่าย)
+          <div key={s.no} className="grid gap-1 rounded-md border border-slate-200 p-2">
+            <span className="text-sm text-slate-700">
+              แผ่นที่ {s.no} · {s.label}
+            </span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <a href={pdfHref(request.id, s.no)} target="_blank" rel="noopener" className="btn-secondary justify-start">
+                <PrinterIcon className="h-4 w-4" />
+                ยอดเต็ม (ไม่หักภาษี)
+              </a>
+              <a href={pdfHref(request.id, s.no, true)} target="_blank" rel="noopener" className="btn-secondary justify-start">
+                <PrinterIcon className="h-4 w-4" />
+                หักภาษี ณ ที่จ่าย (ยอดสุทธิ)
+              </a>
+            </div>
+            <p className="text-xs text-slate-500">แบบหักภาษีจะหักค่าปรับ (ถ้ามี) ด้วย ให้ยอดตรงกับใบเบิกจ่าย · ร้านที่ยังไม่ระบุประเภทผู้รับเงินและยอด 500–9,999 บาท ระบบคำนวณภาษีให้ไม่ได้ — ตั้งประเภทที่หน้าข้อมูลผู้ขาย/ผู้รับจ้างก่อน</p>
+          </div>
           ) : (
           <a key={s.no} href={pdfHref(request.id, s.no)} target="_blank" rel="noopener" className="btn-secondary justify-start">
             <PrinterIcon className="h-4 w-4" />

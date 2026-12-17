@@ -90,6 +90,6 @@ export async function buildProcurementSetData(supabase: Supabase, id: string): P
   };
 }
 
-export function renderProcurementSetPdf(data: ProcurementSetData, sheets?: number[]) {
-  return renderToBuffer(<ProcurementSetDocument data={data} sheets={sheets} />);
+export function renderProcurementSetPdf(data: ProcurementSetData, sheets?: number[], receiptNet = false) {
+  return renderToBuffer(<ProcurementSetDocument data={data} sheets={sheets} receiptNet={receiptNet} />);
 }
