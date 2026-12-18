@@ -62,7 +62,7 @@ export async function buildAssetAuditMemoDefaults(supabase: SupabaseClient<Datab
     c_unneeded: String(count.unneeded),
     c_unneeded_reason: "",
     c_missing: String(count.missing),
-    assign_unit: "",
+    assign_unit: "กลุ่มบริหารงบประมาณ งานพัสดุ",
     include_cover: "1",
     committee: (inspectors ?? []).map((i) => i.full_name_snapshot),
     factfinding: ["", "", ""],
