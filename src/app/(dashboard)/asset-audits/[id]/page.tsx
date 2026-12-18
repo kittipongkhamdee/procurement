@@ -18,6 +18,7 @@ import { formatThaiDate } from "@/lib/thai";
 import { buildExcelBuffer } from "@/lib/excel";
 import { ArchiveIcon, BellIcon, CheckIcon, ChevronRightIcon, ExcelFileIcon, LightbulbIcon, PrinterIcon, UsersIcon } from "@/components/icons";
 import { QrScanButton } from "../../asset-register/qr-scan-button";
+import { AuditMemoDialog } from "./memo-dialog";
 import {
   acknowledgeAuditReport,
   adminProxyAcknowledgeAudit,
@@ -1011,6 +1012,7 @@ export default function AssetAuditDetailPage() {
             <PrinterIcon className="h-3.5 w-3.5" />
             พิมพ์รายงาน
           </a>
+          <AuditMemoDialog roundId={roundId} />
           {canManage && round.status !== "submitted" && round.status !== "acknowledged_deputy" && round.status !== "acknowledged" && (
             <button type="button" onClick={handleDeleteRound} className="btn-danger btn-sm">
               ลบรอบตรวจสอบ
