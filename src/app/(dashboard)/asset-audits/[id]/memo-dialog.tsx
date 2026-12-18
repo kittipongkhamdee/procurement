@@ -167,17 +167,18 @@ export function AuditMemoDialog({ roundId, className = "btn-secondary btn-sm" }:
             </div>
           </Group>
 
-          <Group title="ผลการตรวจสอบครุภัณฑ์ (ข้อ ๒ จากทะเบียนคุมทรัพย์สิน)" hint="ระบบนับให้จากผลตรวจนับของรอบนี้ แยกตามสภาพที่ตรวจพบ (ชื่อสภาพมีคำว่า ชำรุด / เสื่อม / ไม่จำเป็น จะเข้าข้อ ๒.๒ / ๒.๓ / ๒.๔ — สภาพอื่นนับเป็นใช้งานได้ปกติ ข้อ ๒.๕ = ตรวจไม่พบ) แก้ไขตามจริงได้">
+          <Group title="ผลการตรวจสอบครุภัณฑ์ (ข้อ 2 จากทะเบียนคุมทรัพย์สิน)" hint="ระบบนับให้จากผลตรวจนับของรอบนี้ แยกตามสภาพที่ตรวจพบ (ชื่อสภาพมีคำว่า ชำรุด / เสื่อม / ไม่จำเป็น จะเข้าข้อ 2.2 / 2.3 / 2.4 — สภาพอื่นนับเป็นใช้งานได้ปกติ ข้อ 2.5 = ตรวจไม่พบ) แก้ไขตามจริงได้">
             <NumberField label="จำนวนรวมทั้งสิ้น (รายการ)" value={form.total} onChange={(v) => set("total", v)} />
-            <NumberField label="๒.๑ ใช้งานได้ตามปกติ" value={form.c_ok} onChange={(v) => set("c_ok", v)} />
-            <NumberField label="๒.๒ ชำรุด ใช้งานไม่ได้" value={form.c_broken} onChange={(v) => set("c_broken", v)} />
-            <NumberField label="๒.๓ เสื่อมสภาพตามการใช้งาน" value={form.c_worn} onChange={(v) => set("c_worn", v)} />
-            <NumberField label="๒.๔ ไม่จำเป็นต้องใช้ในราชการต่อไป" value={form.c_unneeded} onChange={(v) => set("c_unneeded", v)} />
-            <NumberField label="๒.๕ ตรวจสอบไม่พบ" value={form.c_missing} onChange={(v) => set("c_missing", v)} />
-            <Text label="๒.๔ เนื่องจาก (เหตุผล)" value={form.c_unneeded_reason} onChange={(v) => set("c_unneeded_reason", v)} placeholder="ว่าง = เส้นจุดไข่ปลา" className="sm:col-span-3" />
+            <NumberField label="2.1 ใช้งานได้ตามปกติ" value={form.c_ok} onChange={(v) => set("c_ok", v)} />
+            <NumberField label="2.2 ชำรุด ใช้งานไม่ได้" value={form.c_broken} onChange={(v) => set("c_broken", v)} />
+            <NumberField label="2.3 เสื่อมสภาพตามการใช้งาน" value={form.c_worn} onChange={(v) => set("c_worn", v)} />
+            <NumberField label="2.4 ไม่จำเป็นต้องใช้ในราชการต่อไป" value={form.c_unneeded} onChange={(v) => set("c_unneeded", v)} />
+            <NumberField label="2.5 ตรวจสอบไม่พบ" value={form.c_missing} onChange={(v) => set("c_missing", v)} />
+            <Text label="2.4 เนื่องจาก (เหตุผล)" value={form.c_unneeded_reason} onChange={(v) => set("c_unneeded_reason", v)} placeholder="ว่าง = เส้นจุดไข่ปลา" className="sm:col-span-3" />
+            <p className="text-xs text-slate-500 sm:col-span-3">ถ้า 2.2–2.5 เป็น 0 ทั้งหมด เอกสารจะไม่มีข้อเสนอแต่งตั้งคณะกรรมการสอบหาข้อเท็จจริง (ทั้งในรายงานและบันทึกนำเสนอ)</p>
             {sum !== num(form.total) && (
               <p className="text-xs text-amber-700 sm:col-span-3">
-                ผลรวม ๒.๑–๒.๕ ({sum}) ไม่เท่ากับจำนวนรวมทั้งสิ้น ({num(form.total)}) — อาจมีรายการที่ยังไม่ได้ตรวจนับ
+                ผลรวม 2.1–2.5 ({sum}) ไม่เท่ากับจำนวนรวมทั้งสิ้น ({num(form.total)}) — อาจมีรายการที่ยังไม่ได้ตรวจนับ
               </p>
             )}
           </Group>
@@ -202,7 +203,7 @@ export function AuditMemoDialog({ roundId, className = "btn-secondary btn-sm" }:
             <Text label="สำนักงานเขตพื้นที่การศึกษา" value={form.education_area} onChange={(v) => set("education_area", v)} className="sm:col-span-2" />
             <Text label="จังหวัด (สำนักงานตรวจเงินแผ่นดินจังหวัด)" value={form.province} onChange={(v) => set("province", v)} />
             <div className="sm:col-span-3">
-              <label className="label">คณะกรรมการสอบหาข้อเท็จจริง (ข้อ ๒๑๔) — ว่าง = เส้นจุดไข่ปลา</label>
+              <label className="label">คณะกรรมการสอบหาข้อเท็จจริง (ข้อ 214) — ว่าง = เส้นจุดไข่ปลา</label>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {[0, 1, 2].map((i) => (
                   <input
