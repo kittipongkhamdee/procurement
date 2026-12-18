@@ -124,8 +124,8 @@ export function AuditMemoDialog({ roundId, className = "btn-secondary btn-sm" }:
     setForm(defaults);
   }
 
-  const gSum = form ? (Number(form.g_ok) || 0) + (Number(form.g_bad) || 0) : 0;
-  const nSum = form ? (Number(form.n_ok) || 0) + (Number(form.n_bad) || 0) : 0;
+  const num = (v: string) => Number(v) || 0;
+  const sum = form ? num(form.c_ok) + num(form.c_broken) + num(form.c_worn) + num(form.c_unneeded) + num(form.c_missing) : 0;
 
   return (
     <Modal
@@ -167,40 +167,38 @@ export function AuditMemoDialog({ roundId, className = "btn-secondary btn-sm" }:
             </div>
           </Group>
 
-          <Group title="การตรวจนับ">
-            <div>
-              <label className="label">เริ่มตรวจนับวันที่</label>
-              <ThaiDatePicker value={form.start_date || null} onChange={(iso) => set("start_date", iso ?? "")} />
-            </div>
-            <div>
-              <label className="label">ตรวจเสร็จเรียบร้อยวันที่</label>
-              <ThaiDatePicker value={form.finish_date || null} onChange={(iso) => set("finish_date", iso ?? "")} />
-            </div>
-            <div>
-              <label className="label">ยอดคงเหลือ ณ วันที่ (บันทึกนำเสนอ)</label>
+          <Group title="ผลการตรวจสอบครุภัณฑ์ (ข้อ ๒ จากทะเบียนคุมทรัพย์สิน)" hint="ระบบนับให้จากผลตรวจนับของรอบนี้ แยกตามสภาพที่ตรวจพบ (ชื่อสภาพมีคำว่า ชำรุด / เสื่อม / ไม่จำเป็น จะเข้าข้อ ๒.๒ / ๒.๓ / ๒.๔ — สภาพอื่นนับเป็นใช้งานได้ปกติ ข้อ ๒.๕ = ตรวจไม่พบ) แก้ไขตามจริงได้">
+            <NumberField label="จำนวนรวมทั้งสิ้น (รายการ)" value={form.total} onChange={(v) => set("total", v)} />
+            <NumberField label="๒.๑ ใช้งานได้ตามปกติ" value={form.c_ok} onChange={(v) => set("c_ok", v)} />
+            <NumberField label="๒.๒ ชำรุด ใช้งานไม่ได้" value={form.c_broken} onChange={(v) => set("c_broken", v)} />
+            <NumberField label="๒.๓ เสื่อมสภาพตามการใช้งาน" value={form.c_worn} onChange={(v) => set("c_worn", v)} />
+            <NumberField label="๒.๔ ไม่จำเป็นต้องใช้ในราชการต่อไป" value={form.c_unneeded} onChange={(v) => set("c_unneeded", v)} />
+            <NumberField label="๒.๕ ตรวจสอบไม่พบ" value={form.c_missing} onChange={(v) => set("c_missing", v)} />
+            <Text label="๒.๔ เนื่องจาก (เหตุผล)" value={form.c_unneeded_reason} onChange={(v) => set("c_unneeded_reason", v)} placeholder="ว่าง = เส้นจุดไข่ปลา" className="sm:col-span-3" />
+            {sum !== num(form.total) && (
+              <p className="text-xs text-amber-700 sm:col-span-3">
+                ผลรวม ๒.๑–๒.๕ ({sum}) ไม่เท่ากับจำนวนรวมทั้งสิ้น ({num(form.total)}) — อาจมีรายการที่ยังไม่ได้ตรวจนับ
+              </p>
+            )}
+          </Group>
+
+          <Group title="ท้ายรายงาน">
+            <Text label="มอบหมายให้ (หน่วยงานที่รับผิดชอบด้านพัสดุ เช่น ฝ่ายบริหารงานทั่วไป)" value={form.assign_unit} onChange={(v) => set("assign_unit", v)} placeholder="ว่าง = เส้นจุดไข่ปลา" className="sm:col-span-3" />
+            <div className="sm:col-span-3">
+              <label className="label">ยอดคงเหลือ ณ วันที่ (ใช้ในบันทึกนำเสนอ)</label>
               <ThaiDatePicker value={form.balance_date || null} onChange={(iso) => set("balance_date", iso ?? "")} />
             </div>
-          </Group>
-
-          <Group title="ข้อ ๒ ครุภัณฑ์ที่ควบคุมในระบบ GFMIS (ทะเบียนทรัพย์สิน)" hint="ระบบยังไม่แยกครุภัณฑ์ในระบบ GFMIS กับนอกระบบ — ใส่ผลตรวจนับทั้งหมดไว้ที่ข้อนี้ แก้ไขตามจริงได้ (ชำรุด = สภาพต่างจากบัญชีหรือตรวจไม่พบ)">
-            <NumberField label="รวมทั้งสิ้น (รายการ)" value={form.g_total} onChange={(v) => set("g_total", v)} />
-            <NumberField label="ถูกต้อง ครบถ้วน ใช้งานได้ปกติ" value={form.g_ok} onChange={(v) => set("g_ok", v)} />
-            <NumberField label="ชำรุด เสื่อมคุณภาพ สูญไป ไม่จำเป็นต้องใช้" value={form.g_bad} onChange={(v) => set("g_bad", v)} />
-            {gSum !== (Number(form.g_total) || 0) && <p className="text-xs text-amber-700 sm:col-span-3">ถูกต้อง + ชำรุด ({gSum}) ไม่เท่ากับรวมทั้งสิ้น ({Number(form.g_total) || 0}) — อาจมีรายการที่ยังไม่ได้ตรวจนับ</p>}
-          </Group>
-
-          <Group title="ข้อ ๓ ครุภัณฑ์ที่ควบคุมนอกระบบ GFMIS (ทะเบียนคุมเดิม)">
-            <NumberField label="รวมทั้งสิ้น (รายการ)" value={form.n_total} onChange={(v) => set("n_total", v)} />
-            <NumberField label="ถูกต้อง ครบถ้วน ใช้งานได้ปกติ" value={form.n_ok} onChange={(v) => set("n_ok", v)} />
-            <NumberField label="ชำรุด เสื่อมคุณภาพ สูญไป ไม่จำเป็นต้องใช้" value={form.n_bad} onChange={(v) => set("n_bad", v)} />
-            {nSum !== (Number(form.n_total) || 0) && <p className="text-xs text-amber-700 sm:col-span-3">ถูกต้อง + ชำรุด ({nSum}) ไม่เท่ากับรวมทั้งสิ้น ({Number(form.n_total) || 0})</p>}
           </Group>
 
           <Group title="คณะกรรมการตรวจสอบพัสดุ (ลงชื่อท้ายรายงาน)" hint="ดึงจากคณะผู้ตรวจสอบของรอบนี้ — คนแรกเป็นประธานกรรมการ">
             <NameList label="รายชื่อ" names={form.committee} onChange={(v) => set("committee", v)} min={3} />
           </Group>
 
-          <Group title="บันทึกนำเสนอ (แผ่นที่ ๓)">
+          <Group title="บันทึกนำเสนอของเจ้าหน้าที่ (แผ่นสุดท้าย)">
+            <label className="flex items-center gap-2 text-sm sm:col-span-3">
+              <input type="checkbox" checked={form.include_cover !== "0"} onChange={(e) => set("include_cover", e.target.checked ? "1" : "0")} />
+              พิมพ์บันทึกนำเสนอ (เรื่องเดิม ข้อกฎหมาย ข้อเสนอพิจารณา และช่องคำสั่งผู้อำนวยการ) ต่อท้ายรายงาน
+            </label>
             <Text label="สำนักงานเขตพื้นที่การศึกษา" value={form.education_area} onChange={(v) => set("education_area", v)} className="sm:col-span-2" />
             <Text label="จังหวัด (สำนักงานตรวจเงินแผ่นดินจังหวัด)" value={form.province} onChange={(v) => set("province", v)} />
             <div className="sm:col-span-3">
