@@ -211,7 +211,7 @@ export function AssetAuditMemoDocument({ form: f }: { form: AuditMemoForm }) {
             text={`เห็นควรรายงานผลการตรวจสอบพัสดุประจำปีไปยัง${orElse(f.education_area, 30)} และสำนักงานตรวจเงินแผ่นดินจังหวัด${f.province.trim() || dots(14)} ตามระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างและการบริหารพัสดุภาครัฐ พ.ศ.${td(2560)} ข้อ ${td(213)} วรรคสาม`}
           />
         )}
-        <Para text="จึงเรียนมาเพื่อโปรดทราบและพิจารณา หากเห็นชอบโปรดลงนามในเอกสารที่แนบ" gap={10} />
+        <Para text={hasIssues ? "จึงเรียนมาเพื่อโปรดทราบและพิจารณา หากเห็นชอบโปรดลงนามในเอกสารที่แนบ" : "จึงเรียนมาเพื่อโปรดทราบ"} gap={10} />
         {/* ซ้าย: เจ้าหน้าที่ / หัวหน้าเจ้าหน้าที่ — ขวา: คำสั่ง ผอ. */}
         <View style={{ flexDirection: "row" }} wrap={false}>
           <View style={{ width: "50%" }}>
@@ -223,7 +223,7 @@ export function AssetAuditMemoDocument({ form: f }: { form: AuditMemoForm }) {
           <View style={{ width: "50%", paddingLeft: 24 }}>
             <Text style={{ fontWeight: "bold", textDecoration: "underline" }}>{t("คำสั่ง")}</Text>
             <Text>{t("- ทราบ")}</Text>
-            <Text>{t("- เห็นชอบ")}</Text>
+            {hasIssues && <Text>{t("- เห็นชอบ")}</Text>}
             <View style={{ marginTop: 14, alignSelf: "flex-start" }}>
               <SignBody label="ลงชื่อ" name={f.director_name || null} extra={[`ผู้อำนวยการ${school}`]} size={FS} />
             </View>
