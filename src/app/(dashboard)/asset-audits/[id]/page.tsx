@@ -22,7 +22,6 @@ import { AuditMemoDialog } from "./memo-dialog";
 import {
   acknowledgeAuditReport,
   adminProxyAcknowledgeAudit,
-  bulkConfirmAuditItems,
   bulkSetAuditResult,
   deleteAuditRound,
   reopenAuditRound,
@@ -153,10 +152,8 @@ function ResultModal({
     const formData = new FormData(e.currentTarget);
     formData.set("found", String(found));
     if (found) {
-      const actualConditionId = String(formData.get("actual_condition_id") ?? "");
-      const note = String(formData.get("note") ?? "").trim();
-      if (actualConditionId !== row.book_condition_id && !note) {
-        await toastError("กรุณาระบุหมายเหตุ/เหตุผล เมื่อสภาพที่พบต่างจากบัญชี");
+      if (!String(formData.get("actual_condition_id") ?? "")) {
+        await toastError("กรุณาเลือกสภาพที่พบจริง");
         return;
       }
     } else if (!String(formData.get("note") ?? "").trim()) {
@@ -192,7 +189,7 @@ function ResultModal({
           <img src={photoUrl} alt={row.name} loading="lazy" decoding="async" className="mb-3 max-h-56 w-full rounded-lg border border-slate-200 object-contain" />
         )}
         <p className="mb-3 text-sm text-slate-500">
-          {row.asset_code ?? "ยังไม่ติดป้าย"} · {row.location} · สภาพตามบัญชี:{" "}
+          {row.asset_code ?? "ยังไม่ติดป้าย"} · {row.location} · สภาพที่ครูสำรวจ (เบื้องต้น):{" "}
           <span className={`badge-${conditionLookup.get(row.book_condition_id)?.badge_color ?? "slate"}`}>
             {conditionLookup.get(row.book_condition_id)?.name ?? "-"}
           </span>{" "}
@@ -214,7 +211,8 @@ function ResultModal({
               <>
                 <div>
                   <label className="label">สภาพที่พบจริง</label>
-                  <select name="actual_condition_id" defaultValue={row.actual_condition_id ?? row.book_condition_id} className="input">
+                  <select name="actual_condition_id" defaultValue={row.actual_condition_id ?? ""} className="input">
+                    <option value="">— เลือกสภาพ —</option>
                     {conditions.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -258,9 +256,9 @@ function RowCheck({ checked, onChange, label }: { checked: boolean; onChange: (o
   );
 }
 
-type BulkResult = { mode: "match" } | { mode: "diff"; conditionId: string; note: string } | { mode: "notFound"; note: string };
+type BulkResult = { mode: "found"; conditionId: string; note: string } | { mode: "notFound"; note: string };
 
-// กล่องบันทึกผลตรวจนับให้ทุกรายการที่ติ๊กเลือก — พบตรงบัญชี / พบแต่สภาพต่างจากบัญชี / ตรวจไม่พบ
+// กล่องบันทึกผลตรวจนับให้ทุกรายการที่ติ๊กเลือก — กรรมการกำหนดสภาพที่พบจริงเอง (สภาพตามทะเบียนเป็นแค่ผลสำรวจเบื้องต้นของครู)
 function BulkResultModal({
   count,
   conditions,
@@ -273,22 +271,21 @@ function BulkResultModal({
   onSubmit: (result: BulkResult, close: () => void) => void;
 }) {
   const modalRef = useRef<ModalHandle>(null);
-  const [mode, setMode] = useState<BulkResult["mode"]>("match");
+  const [mode, setMode] = useState<BulkResult["mode"]>("found");
   const [conditionId, setConditionId] = useState("");
   const [note, setNote] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (mode === "diff" && !conditionId) {
+    if (mode === "found" && !conditionId) {
       await toastError("กรุณาเลือกสภาพที่พบจริง");
       return;
     }
-    if (mode !== "match" && !note.trim()) {
-      await toastError(mode === "diff" ? "กรุณาระบุหมายเหตุ/เหตุผล เมื่อสภาพที่พบต่างจากบัญชี" : "กรุณาระบุหมายเหตุ/เหตุผล เมื่อตรวจไม่พบ");
+    if (mode === "notFound" && !note.trim()) {
+      await toastError("กรุณาระบุหมายเหตุ/เหตุผล เมื่อตรวจไม่พบ");
       return;
     }
-    const result: BulkResult = mode === "match" ? { mode } : mode === "diff" ? { mode, conditionId, note } : { mode, note };
-    onSubmit(result, () => modalRef.current?.close());
+    onSubmit(mode === "found" ? { mode, conditionId, note } : { mode, note }, () => modalRef.current?.close());
   }
 
   return (
@@ -299,23 +296,21 @@ function BulkResultModal({
       title={`บันทึกผลตรวจนับ ${count.toLocaleString("th-TH")} รายการที่เลือก`}
     >
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="space-y-2">
+        <div className="flex gap-4">
           <label className="flex items-center gap-2">
-            <input type="radio" checked={mode === "match"} onChange={() => setMode("match")} />
-            พบตรงบัญชี (สภาพที่พบ = สภาพตามบัญชีของแต่ละรายการ)
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="radio" checked={mode === "diff"} onChange={() => setMode("diff")} />
-            พบแต่สภาพต่างจากบัญชี
+            <input type="radio" checked={mode === "found"} onChange={() => setMode("found")} />
+            พบตัวจริง
           </label>
           <label className="flex items-center gap-2">
             <input type="radio" checked={mode === "notFound"} onChange={() => setMode("notFound")} />
             ตรวจไม่พบ
           </label>
         </div>
-        {mode === "diff" && (
+        {mode === "found" && (
           <div>
-            <label className="label">สภาพที่พบจริง (ใช้กับทุกรายการที่เลือก)</label>
+            <label className="label">
+              สภาพที่พบจริง (ใช้กับทุกรายการที่เลือก) <span className="text-red-600">*</span>
+            </label>
             <select value={conditionId} onChange={(e) => setConditionId(e.target.value)} className="input">
               <option value="">— เลือกสภาพ —</option>
               {conditions.map((c) => (
@@ -326,14 +321,12 @@ function BulkResultModal({
             </select>
           </div>
         )}
-        {mode !== "match" && (
-          <div>
-            <label className="label">
-              หมายเหตุ/เหตุผล <span className="text-red-600">*</span>
-            </label>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="input" />
-          </div>
-        )}
+        <div>
+          <label className="label">
+            หมายเหตุ/เหตุผล {mode === "notFound" && <span className="text-red-600">*</span>}
+          </label>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="input" />
+        </div>
         <p className="text-xs text-slate-500">ผลที่บันทึกจะเขียนทับผลตรวจนับเดิมของรายการที่เลือก (ถ้ามี)</p>
         <button type="submit" disabled={saving} className="btn-primary w-full">
           {saving ? "กำลังบันทึก..." : "บันทึกผลตรวจนับ"}
@@ -478,7 +471,7 @@ function GroupedItemsTable({
             <th className="w-14 text-center">ลำดับ</th>
             <th className="w-14"></th>
             <th>ชื่อทรัพย์สิน / รหัสครุภัณฑ์</th>
-            <th className="text-center">สภาพตามบัญชี</th>
+            <th className="text-center">สภาพที่ครูสำรวจ (เบื้องต้น)</th>
             <th className="text-center">ผลตรวจนับ</th>
             <th></th>
           </tr>
@@ -799,7 +792,7 @@ function ExecutiveOverview({
                 <th>รหัสครุภัณฑ์</th>
                 <th>ชื่อทรัพย์สิน</th>
                 <th>สถานที่ตามทะเบียน</th>
-                <th className="text-center">สภาพตามบัญชี</th>
+                <th className="text-center">สภาพที่ครูสำรวจ (เบื้องต้น)</th>
                 <th className="text-center">ผลตรวจนับ</th>
                 <th>หมายเหตุ</th>
               </tr>
@@ -1015,7 +1008,7 @@ export default function AssetAuditDetailPage() {
         { header: "รหัสครุภัณฑ์", key: "assetCode", width: 22 },
         { header: "ชื่อทรัพย์สิน", key: "name", width: 30 },
         { header: "สถานที่ตามทะเบียน", key: "location", width: 22 },
-        { header: "สภาพตามบัญชี", key: "bookCondition", width: 18 },
+        { header: "สภาพที่ครูสำรวจ (เบื้องต้น)", key: "bookCondition", width: 18 },
         { header: "ผลตรวจนับ", key: "status", width: 18 },
         { header: "สภาพที่พบจริง", key: "actualCondition", width: 18 },
         { header: "หมายเหตุ", key: "note", width: 30 },
@@ -1098,33 +1091,10 @@ export default function AssetAuditDetailPage() {
     }
   }
 
-  async function handleBulkConfirmLocation() {
-    const pendingRows = filteredRows.filter((r) => inspectStatus(r) === "pending");
-    if (pendingRows.length === 0) return;
-    const ok = await confirmWarning({
-      title: `ยืนยันตรวจนับ ${pendingRows.length} รายการที่ยังไม่ตรวจในตัวกรองนี้ ว่าพบตรงบัญชีทั้งหมดหรือไม่?`,
-      confirmButtonText: "ยืนยันพบตรงบัญชีทั้งหมด",
-    });
-    if (!ok) return;
-    setSaving(true);
-    try {
-      await bulkConfirmAuditItems(
-        roundId,
-        pendingRows.map((r) => ({ auditItemId: r.id, bookConditionId: r.book_condition_id })),
-      );
-      await toastSuccess("ตรวจนับทั้งหมดในตัวกรองนี้เรียบร้อยแล้ว");
-      await reload();
-    } catch (err) {
-      await toastError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleBulkSet(result: BulkResult, close: () => void) {
     const picked = rows.filter((r) => selected.has(r.id));
     if (picked.length === 0) return;
-    const label = result.mode === "match" ? "พบตรงบัญชี" : result.mode === "diff" ? "พบแต่สภาพต่างจากบัญชี" : "ตรวจไม่พบ";
+    const label = result.mode === "found" ? `พบตัวจริง สภาพ "${conditionLookup.get(result.conditionId)?.name ?? "-"}"` : "ตรวจไม่พบ";
     const ok = await confirmWarning({
       title: `บันทึกผล "${label}" ให้ ${picked.length.toLocaleString("th-TH")} รายการที่เลือกหรือไม่?`,
       confirmButtonText: "ยืนยันบันทึก",
@@ -1134,7 +1104,7 @@ export default function AssetAuditDetailPage() {
     try {
       await bulkSetAuditResult(
         roundId,
-        picked.map((r) => ({ auditItemId: r.id, bookConditionId: r.book_condition_id })),
+        picked.map((r) => r.id),
         result,
       );
       await toastSuccess(`บันทึกผลตรวจนับ ${picked.length.toLocaleString("th-TH")} รายการเรียบร้อยแล้ว`);
@@ -1326,21 +1296,6 @@ export default function AssetAuditDetailPage() {
                     </button>
                   )}
                 </div>
-                {(locationFilter !== ALL || categoryFilter !== ALL) && filteredRows.some((r) => inspectStatus(r) === "pending") && (
-                  <div className="flex flex-col items-start gap-2 border-t border-navy-800/10 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-slate-700">
-                      ยังไม่ตรวจในตัวกรองนี้อีก{" "}
-                      <span className="font-semibold text-slate-900">
-                        {filteredRows.filter((r) => inspectStatus(r) === "pending").length.toLocaleString("th-TH")}
-                      </span>{" "}
-                      รายการ
-                    </p>
-                    <button type="button" onClick={handleBulkConfirmLocation} disabled={saving} className="btn-primary btn-sm w-full shrink-0 sm:w-auto">
-                      <CheckIcon className="h-4 w-4" />
-                      ตรวจนับทั้งหมด (พบตรงบัญชี)
-                    </button>
-                  </div>
-                )}
               </div>
             )}
 
@@ -1423,7 +1378,7 @@ export default function AssetAuditDetailPage() {
                       <th>รหัสครุภัณฑ์</th>
                       <th>ชื่อทรัพย์สิน</th>
                       <th>สถานที่</th>
-                      <th className="text-center">สภาพตามบัญชี</th>
+                      <th className="text-center">สภาพที่ครูสำรวจ (เบื้องต้น)</th>
                       <th className="text-center">ผลตรวจนับ</th>
                       <th></th>
                     </tr>
@@ -1556,7 +1511,7 @@ export default function AssetAuditDetailPage() {
                     <th>รหัสครุภัณฑ์</th>
                     <th>ชื่อทรัพย์สิน</th>
                     <th>สถานที่ตามทะเบียน</th>
-                    <th className="text-center">สภาพตามบัญชี</th>
+                    <th className="text-center">สภาพที่ครูสำรวจ (เบื้องต้น)</th>
                     <th className="text-center">ผลตรวจนับ</th>
                     <th>หมายเหตุ</th>
                   </tr>
