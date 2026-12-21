@@ -68,3 +68,13 @@ export function decodeAuditMemoOverrides(encoded: string | null | undefined): Pa
     return null;
   }
 }
+
+/** สภาพครุภัณฑ์ (ชื่อสภาพเป็นข้อมูลตั้งต้นที่โรงเรียนกำหนดเอง) → หมวดผลตรวจ: ชำรุด / เสื่อมสภาพ / ไม่จำเป็นต้องใช้ / อื่นๆ = ปกติ
+ *  ใช้ทั้งตอนนับค่าเริ่มต้นของบันทึกรายงาน และตารางสรุปในแท็บ "รายงานสรุป" ให้ตัวเลขตรงกัน (ปกติ = ข้อ 2.1, นอกนั้นรวมกับตรวจไม่พบ = ข้อ 2.2) */
+export function conditionBucket(name: string | undefined): "broken" | "worn" | "unneeded" | "ok" {
+  const n = name ?? "";
+  if (/ไม่จำเป็น|ไม่ใช้|เลิกใช้|ไม่ต้องใช้/.test(n)) return "unneeded";
+  if (/ชำรุด|เสีย|พัง/.test(n)) return "broken";
+  if (/เสื่อม/.test(n)) return "worn";
+  return "ok";
+}

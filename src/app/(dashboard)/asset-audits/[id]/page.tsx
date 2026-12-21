@@ -19,6 +19,7 @@ import { buildExcelBuffer } from "@/lib/excel";
 import { ArchiveIcon, BellIcon, CheckIcon, ChevronRightIcon, ExcelFileIcon, LightbulbIcon, PrinterIcon, UsersIcon } from "@/components/icons";
 import { QrScanButton } from "../../asset-register/qr-scan-button";
 import { AuditMemoDialog } from "./memo-dialog";
+import { conditionBucket } from "@/lib/asset-audit-memo";
 import {
   acknowledgeAuditReport,
   adminProxyAcknowledgeAudit,
@@ -709,12 +710,71 @@ function ResultCards({
         {card("total", "รายการทั้งหมด", totals.total, "#1b4177")}
         {conditionCards.map((c) => card(c.id, `พบ — ${c.name}`, byCondition.get(c.id) ?? 0, ACCENT_BY_BADGE[c.badge_color] ?? "#64748b"))}
         {card("notFound", "ตรวจไม่พบ", totals.notFound, "#dc2626")}
-        {card("pending", "ยังไม่ตรวจ", totals.pending, "#94a3b8")}
       </div>
       <p className="mt-2 text-xs text-slate-500">
         สภาพที่พบจริงต่างจากที่ครูสำรวจไว้เบื้องต้น {fmt(totals.diff)} รายการ (ดูได้ที่แท็บ &quot;สรุปผลต่าง&quot;)
       </p>
     </>
+  );
+}
+
+/** ตารางสรุปสภาพที่พบจริง (แท็บรายงานสรุป) — บอกด้วยว่าแต่ละสภาพนับเข้าข้อ 2.1 / 2.2 ของบันทึกข้อความรายงานผล */
+function ConditionSummaryTable({
+  rows,
+  conditions,
+  totals,
+}: {
+  rows: AuditItemRow[];
+  conditions: Condition[];
+  totals: { total: number; pending: number; notFound: number };
+}) {
+  const byCondition = new Map<string, number>();
+  for (const r of rows) {
+    if (r.found === true && r.actual_condition_id) byCondition.set(r.actual_condition_id, (byCondition.get(r.actual_condition_id) ?? 0) + 1);
+  }
+  const lines: { key: string; label: string; count: number; item: string }[] = conditions
+    .filter((c) => (byCondition.get(c.id) ?? 0) > 0)
+    .map((c) => ({ key: c.id, label: `พบ — ${c.name}`, count: byCondition.get(c.id) ?? 0, item: conditionBucket(c.name) === "ok" ? "2.1" : "2.2" }));
+  lines.push({ key: "notFound", label: "ตรวจไม่พบ", count: totals.notFound, item: "2.2" });
+  if (totals.pending > 0) lines.push({ key: "pending", label: "ยังไม่ตรวจ", count: totals.pending, item: "-" });
+  const fmt = (n: number) => n.toLocaleString("th-TH");
+  const pct = (n: number) => (totals.total > 0 ? ((n / totals.total) * 100).toLocaleString("th-TH", { maximumFractionDigits: 1 }) : "0");
+  const sum = (item: string) => lines.filter((l) => l.item === item).reduce((a, l) => a + l.count, 0);
+  return (
+    <div>
+      <div className="mb-2 text-sm font-semibold text-slate-700">สภาพที่พบจริง</div>
+      <div className="table-shell">
+        <table className="table-base">
+          <thead>
+            <tr>
+              <th>สภาพที่พบจริง</th>
+              <th className="text-right">จำนวน (รายการ)</th>
+              <th className="text-right">ร้อยละ</th>
+              <th className="text-center">นับเข้าข้อรายงาน</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.key}>
+                <td>{l.label}</td>
+                <td className="text-right tabular-nums">{fmt(l.count)}</td>
+                <td className="text-right tabular-nums">{pct(l.count)}</td>
+                <td className="text-center">{l.item === "-" ? "-" : `ข้อ ${l.item}`}</td>
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td>รวมทั้งหมด</td>
+              <td className="text-right tabular-nums">{fmt(totals.total)}</td>
+              <td className="text-right tabular-nums">100</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        ข้อ 2.1 (ใช้งานได้ตามปกติ) {fmt(sum("2.1"))} รายการ · ข้อ 2.2 (ชำรุด เสื่อมคุณภาพ สูญไป และไม่จำเป็นต้องใช้) {fmt(sum("2.2"))} รายการ — ใช้เป็นค่าเริ่มต้นในบันทึกข้อความรายงานผล
+      </p>
+    </div>
   );
 }
 
@@ -1603,7 +1663,7 @@ export default function AssetAuditDetailPage() {
 
         {tab === "report" && (
           <div className="card space-y-4">
-            <ResultCards rows={rows} conditions={conditions} totals={totals} />
+            <ConditionSummaryTable rows={rows} conditions={conditions} totals={totals} />
 
             <div>
               <label className="label">สรุปผล/ข้อเสนอแนะ (สำหรับรายงานเสนอผู้แต่งตั้ง)</label>
