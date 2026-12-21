@@ -682,6 +682,11 @@ const ACCENT_BY_BADGE: Record<string, string> = {
   gray: "#64748b",
 };
 
+function sortConditions(conditions: Condition[]): Condition[] {
+  const rank = (c: Condition) => (conditionBucket(c.name) === "ok" ? 0 : 1);
+  return [...conditions].sort((a, b) => rank(a) - rank(b));
+}
+
 /** การ์ดผลการตรวจนับ — แยกตามสภาพที่กรรมการกำหนดจริง (สภาพที่ครูสำรวจเป็นแค่ข้อมูลเบื้องต้น) + ตรวจไม่พบ + ยังไม่ตรวจ */
 function ResultCards({
   rows,
@@ -696,7 +701,8 @@ function ResultCards({
   for (const r of rows) {
     if (r.found === true && r.actual_condition_id) byCondition.set(r.actual_condition_id, (byCondition.get(r.actual_condition_id) ?? 0) + 1);
   }
-  const conditionCards = conditions.filter((c) => (byCondition.get(c.id) ?? 0) > 0);
+  // แสดงทุกสภาพที่ตั้งไว้ในระบบ (แม้ยังเป็น 0) เพื่อให้เห็นการแยกนับครบ — สภาพปกติขึ้นก่อน
+  const conditionCards = sortConditions(conditions);
   const fmt = (n: number) => n.toLocaleString("th-TH");
   const card = (key: string, label: string, value: number, accent: string) => (
     <div key={key} className="stat-card" style={{ "--accent": accent } as React.CSSProperties}>
@@ -732,9 +738,7 @@ function ConditionSummaryTable({
   for (const r of rows) {
     if (r.found === true && r.actual_condition_id) byCondition.set(r.actual_condition_id, (byCondition.get(r.actual_condition_id) ?? 0) + 1);
   }
-  const lines: { key: string; label: string; count: number; item: string }[] = conditions
-    .filter((c) => (byCondition.get(c.id) ?? 0) > 0)
-    .map((c) => ({ key: c.id, label: `พบ — ${c.name}`, count: byCondition.get(c.id) ?? 0, item: conditionBucket(c.name) === "ok" ? "2.1" : "2.2" }));
+  const lines: { key: string; label: string; count: number; item: string }[] = sortConditions(conditions).map((c) => ({ key: c.id, label: `พบ — ${c.name}`, count: byCondition.get(c.id) ?? 0, item: conditionBucket(c.name) === "ok" ? "2.1" : "2.2" }));
   lines.push({ key: "notFound", label: "ตรวจไม่พบ", count: totals.notFound, item: "2.2" });
   if (totals.pending > 0) lines.push({ key: "pending", label: "ยังไม่ตรวจ", count: totals.pending, item: "-" });
   const fmt = (n: number) => n.toLocaleString("th-TH");
