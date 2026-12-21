@@ -23,6 +23,7 @@ import {
   acknowledgeAuditReport,
   adminProxyAcknowledgeAudit,
   bulkConfirmAuditItems,
+  bulkSetAuditResult,
   deleteAuditRound,
   reopenAuditRound,
   saveAuditReportNote,
@@ -243,6 +244,105 @@ function ResultModal({
   );
 }
 
+// ช่องติ๊กเลือกรายการสำหรับบันทึกผลตรวจนับหลายรายการ
+function RowCheck({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={label}
+      className="h-4 w-4 shrink-0 cursor-pointer accent-navy-800"
+    />
+  );
+}
+
+type BulkResult = { mode: "match" } | { mode: "diff"; conditionId: string; note: string } | { mode: "notFound"; note: string };
+
+// กล่องบันทึกผลตรวจนับให้ทุกรายการที่ติ๊กเลือก — พบตรงบัญชี / พบแต่สภาพต่างจากบัญชี / ตรวจไม่พบ
+function BulkResultModal({
+  count,
+  conditions,
+  saving,
+  onSubmit,
+}: {
+  count: number;
+  conditions: Condition[];
+  saving: boolean;
+  onSubmit: (result: BulkResult, close: () => void) => void;
+}) {
+  const modalRef = useRef<ModalHandle>(null);
+  const [mode, setMode] = useState<BulkResult["mode"]>("match");
+  const [conditionId, setConditionId] = useState("");
+  const [note, setNote] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (mode === "diff" && !conditionId) {
+      await toastError("กรุณาเลือกสภาพที่พบจริง");
+      return;
+    }
+    if (mode !== "match" && !note.trim()) {
+      await toastError(mode === "diff" ? "กรุณาระบุหมายเหตุ/เหตุผล เมื่อสภาพที่พบต่างจากบัญชี" : "กรุณาระบุหมายเหตุ/เหตุผล เมื่อตรวจไม่พบ");
+      return;
+    }
+    const result: BulkResult = mode === "match" ? { mode } : mode === "diff" ? { mode, conditionId, note } : { mode, note };
+    onSubmit(result, () => modalRef.current?.close());
+  }
+
+  return (
+    <Modal
+      ref={modalRef}
+      trigger={<span>บันทึกผลที่เลือก ({count.toLocaleString("th-TH")})</span>}
+      triggerClassName="btn-primary btn-sm"
+      title={`บันทึกผลตรวจนับ ${count.toLocaleString("th-TH")} รายการที่เลือก`}
+    >
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="space-y-2">
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={mode === "match"} onChange={() => setMode("match")} />
+            พบตรงบัญชี (สภาพที่พบ = สภาพตามบัญชีของแต่ละรายการ)
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={mode === "diff"} onChange={() => setMode("diff")} />
+            พบแต่สภาพต่างจากบัญชี
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={mode === "notFound"} onChange={() => setMode("notFound")} />
+            ตรวจไม่พบ
+          </label>
+        </div>
+        {mode === "diff" && (
+          <div>
+            <label className="label">สภาพที่พบจริง (ใช้กับทุกรายการที่เลือก)</label>
+            <select value={conditionId} onChange={(e) => setConditionId(e.target.value)} className="input">
+              <option value="">— เลือกสภาพ —</option>
+              {conditions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {mode !== "match" && (
+          <div>
+            <label className="label">
+              หมายเหตุ/เหตุผล <span className="text-red-600">*</span>
+            </label>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="input" />
+          </div>
+        )}
+        <p className="text-xs text-slate-500">ผลที่บันทึกจะเขียนทับผลตรวจนับเดิมของรายการที่เลือก (ถ้ามี)</p>
+        <button type="submit" disabled={saving} className="btn-primary w-full">
+          {saving ? "กำลังบันทึก..." : "บันทึกผลตรวจนับ"}
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
 // ตารางตรวจนับแบบจัดกลุ่มตาม "ชื่อทรัพย์สิน" — ใช้เมื่อกรองสถานที่แล้ว เพราะรายการซ้ำชนิดเดียวกันจำนวน
 // มาก (เช่น โต๊ะนักเรียน 30 ตัวในห้องเดียวกัน) ไม่ควรแสดงเป็น 30 แถวแยกกันเมื่อดูทีละสถานที่ — พับกลุ่ม
 // ไว้เป็นแถวเดียว (จำนวน + สรุปผลตรวจนับ) กดแถวเพื่อกางดู/แก้ไขผลตรวจนับรายชิ้นได้ตามเดิม
@@ -254,6 +354,8 @@ function GroupedItemsTable({
   roundId,
   onSaved,
   photoUrls,
+  selected,
+  onSelect,
 }: {
   rows: AuditItemRow[];
   conditions: Condition[];
@@ -262,6 +364,8 @@ function GroupedItemsTable({
   roundId: string;
   onSaved: () => void;
   photoUrls: Map<string, string>;
+  selected: Set<string>;
+  onSelect: (ids: string[], on: boolean) => void;
 }) {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
@@ -297,12 +401,26 @@ function GroupedItemsTable({
           return (
             <Fragment key={name}>
               {items.length > 1 && (
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => toggleGroup(name)}
-                  className="flex w-full items-start justify-between gap-2 bg-slate-50/60 px-4 py-3 text-left"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleGroup(name);
+                    }
+                  }}
+                  className="flex w-full cursor-pointer items-start justify-between gap-2 bg-slate-50/60 px-4 py-3 text-left"
                 >
-                  <div>
+                  {canEditResults && (
+                    <RowCheck
+                      checked={items.every((r) => selected.has(r.id))}
+                      onChange={(on) => onSelect(items.map((r) => r.id), on)}
+                      label={`เลือกทั้งกลุ่ม ${name}`}
+                    />
+                  )}
+                  <div className="flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs text-slate-400">#{groupIndex + 1}</span>
                       <span className="font-medium text-slate-900">{name}</span>
@@ -316,7 +434,7 @@ function GroupedItemsTable({
                     </div>
                   </div>
                   <ChevronRightIcon className={`mt-1 h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
-                </button>
+                </div>
               )}
               {isOpen &&
                 items.map((r, itemIndex) => {
@@ -325,6 +443,7 @@ function GroupedItemsTable({
                   const bookCondition = conditionLookup.get(r.book_condition_id);
                   return (
                     <div key={r.id} className={`flex items-start justify-between gap-3 px-4 py-3 ${items.length > 1 ? "bg-slate-50/30 pl-8" : ""}`}>
+                      {canEditResults && <RowCheck checked={selected.has(r.id)} onChange={(on) => onSelect([r.id], on)} label={`เลือก ${r.asset_code ?? r.name}`} />}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-slate-400">
@@ -355,6 +474,7 @@ function GroupedItemsTable({
       <table className="hidden table-base md:table">
         <thead>
           <tr>
+            {canEditResults && <th className="w-10"></th>}
             <th className="w-14 text-center">ลำดับ</th>
             <th className="w-14"></th>
             <th>ชื่อทรัพย์สิน / รหัสครุภัณฑ์</th>
@@ -376,6 +496,15 @@ function GroupedItemsTable({
               <Fragment key={name}>
                 {items.length > 1 && (
                   <tr className="cursor-pointer bg-slate-50/60 hover:bg-slate-100" onClick={() => toggleGroup(name)}>
+                    {canEditResults && (
+                      <td className="text-center">
+                        <RowCheck
+                          checked={items.every((r) => selected.has(r.id))}
+                          onChange={(on) => onSelect(items.map((r) => r.id), on)}
+                          label={`เลือกทั้งกลุ่ม ${name}`}
+                        />
+                      </td>
+                    )}
                     <td className="text-center tabular-nums text-slate-500">{groupIndex + 1}</td>
                     <td></td>
                     <td>
@@ -404,6 +533,11 @@ function GroupedItemsTable({
                     const bookCondition = conditionLookup.get(r.book_condition_id);
                     return (
                       <tr key={r.id}>
+                        {canEditResults && (
+                          <td className="text-center">
+                            <RowCheck checked={selected.has(r.id)} onChange={(on) => onSelect([r.id], on)} label={`เลือก ${r.asset_code ?? r.name}`} />
+                          </td>
+                        )}
                         <td className="text-center tabular-nums text-slate-500">
                           {items.length > 1 ? `${groupIndex + 1}.${itemIndex + 1}` : groupIndex + 1}
                         </td>
@@ -430,7 +564,7 @@ function GroupedItemsTable({
           })}
           {groupEntries.length === 0 && (
             <tr>
-              <td colSpan={6} className="table-empty">
+              <td colSpan={7} className="table-empty">
                 ไม่พบรายการที่ตรงกับตัวกรอง
               </td>
             </tr>
@@ -730,7 +864,19 @@ export default function AssetAuditDetailPage() {
   const [reportNote, setReportNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const pageSize = 50;
+
+  function selectIds(ids: string[], on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
 
   function updateFilter(setter: (v: string) => void, value: string) {
     setter(value);
@@ -956,7 +1102,7 @@ export default function AssetAuditDetailPage() {
     const pendingRows = filteredRows.filter((r) => inspectStatus(r) === "pending");
     if (pendingRows.length === 0) return;
     const ok = await confirmWarning({
-      title: `ยืนยันตรวจนับ ${pendingRows.length} รายการในสถานที่ "${locationFilter}" ว่าพบตรงบัญชีทั้งหมดหรือไม่?`,
+      title: `ยืนยันตรวจนับ ${pendingRows.length} รายการที่ยังไม่ตรวจในตัวกรองนี้ ว่าพบตรงบัญชีทั้งหมดหรือไม่?`,
       confirmButtonText: "ยืนยันพบตรงบัญชีทั้งหมด",
     });
     if (!ok) return;
@@ -966,7 +1112,34 @@ export default function AssetAuditDetailPage() {
         roundId,
         pendingRows.map((r) => ({ auditItemId: r.id, bookConditionId: r.book_condition_id })),
       );
-      await toastSuccess("ตรวจนับทั้งหมดในสถานที่นี้เรียบร้อยแล้ว");
+      await toastSuccess("ตรวจนับทั้งหมดในตัวกรองนี้เรียบร้อยแล้ว");
+      await reload();
+    } catch (err) {
+      await toastError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleBulkSet(result: BulkResult, close: () => void) {
+    const picked = rows.filter((r) => selected.has(r.id));
+    if (picked.length === 0) return;
+    const label = result.mode === "match" ? "พบตรงบัญชี" : result.mode === "diff" ? "พบแต่สภาพต่างจากบัญชี" : "ตรวจไม่พบ";
+    const ok = await confirmWarning({
+      title: `บันทึกผล "${label}" ให้ ${picked.length.toLocaleString("th-TH")} รายการที่เลือกหรือไม่?`,
+      confirmButtonText: "ยืนยันบันทึก",
+    });
+    if (!ok) return;
+    setSaving(true);
+    try {
+      await bulkSetAuditResult(
+        roundId,
+        picked.map((r) => ({ auditItemId: r.id, bookConditionId: r.book_condition_id })),
+        result,
+      );
+      await toastSuccess(`บันทึกผลตรวจนับ ${picked.length.toLocaleString("th-TH")} รายการเรียบร้อยแล้ว`);
+      close();
+      setSelected(new Set());
       await reload();
     } catch (err) {
       await toastError(errorMessage(err));
@@ -1112,24 +1285,62 @@ export default function AssetAuditDetailPage() {
               </div>
             </div>
 
-            {locationFilter !== ALL && canEditResults && (
-              <div className="mb-4 flex flex-col items-start gap-3 rounded-xl border border-navy-800/20 bg-navy-800/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+            {canEditResults && (
+              <div className="mb-4 space-y-2 rounded-xl border border-navy-800/20 bg-navy-800/5 p-3">
                 <p className="text-sm text-slate-700">
-                  ยังไม่ตรวจในสถานที่ &quot;{locationFilter}&quot; อีก{" "}
-                  <span className="font-semibold text-slate-900">
-                    {filteredRows.filter((r) => inspectStatus(r) === "pending").length.toLocaleString("th-TH")}
-                  </span>{" "}
-                  รายการ
+                  บันทึกผลหลายรายการ — ติ๊กเลือกรายการในตาราง หรือเลือกทั้งหมดที่กรองอยู่ตามหมวดหมู่/สถานที่ แล้วกด &quot;บันทึกผลที่เลือก&quot;
                 </p>
-                <button
-                  type="button"
-                  onClick={handleBulkConfirmLocation}
-                  disabled={saving || filteredRows.every((r) => inspectStatus(r) !== "pending")}
-                  className="btn-primary btn-sm w-full shrink-0 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
-                >
-                  <CheckIcon className="h-4 w-4" />
-                  ตรวจนับทั้งหมด (พบตรงบัญชี)
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-slate-700">
+                    เลือกอยู่ <span className="font-semibold text-slate-900">{selected.size.toLocaleString("th-TH")}</span> รายการ
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => selectIds(filteredRows.map((r) => r.id), true)}
+                    disabled={filteredRows.length === 0}
+                    className="btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    เลือกทั้งหมดที่กรองอยู่ ({filteredRows.length.toLocaleString("th-TH")})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectIds(filteredRows.filter((r) => inspectStatus(r) === "pending").map((r) => r.id), true)}
+                    disabled={filteredRows.every((r) => inspectStatus(r) !== "pending")}
+                    className="btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    เลือกเฉพาะที่ยังไม่ตรวจ ({filteredRows.filter((r) => inspectStatus(r) === "pending").length.toLocaleString("th-TH")})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(new Set())}
+                    disabled={selected.size === 0}
+                    className="btn-secondary btn-sm disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    ล้างที่เลือก
+                  </button>
+                  {selected.size > 0 ? (
+                    <BulkResultModal count={selected.size} conditions={conditions} saving={saving} onSubmit={handleBulkSet} />
+                  ) : (
+                    <button type="button" disabled className="btn-primary btn-sm disabled:cursor-not-allowed disabled:opacity-40">
+                      บันทึกผลที่เลือก
+                    </button>
+                  )}
+                </div>
+                {(locationFilter !== ALL || categoryFilter !== ALL) && filteredRows.some((r) => inspectStatus(r) === "pending") && (
+                  <div className="flex flex-col items-start gap-2 border-t border-navy-800/10 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-slate-700">
+                      ยังไม่ตรวจในตัวกรองนี้อีก{" "}
+                      <span className="font-semibold text-slate-900">
+                        {filteredRows.filter((r) => inspectStatus(r) === "pending").length.toLocaleString("th-TH")}
+                      </span>{" "}
+                      รายการ
+                    </p>
+                    <button type="button" onClick={handleBulkConfirmLocation} disabled={saving} className="btn-primary btn-sm w-full shrink-0 sm:w-auto">
+                      <CheckIcon className="h-4 w-4" />
+                      ตรวจนับทั้งหมด (พบตรงบัญชี)
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1148,6 +1359,8 @@ export default function AssetAuditDetailPage() {
                 roundId={roundId}
                 onSaved={reload}
                 photoUrls={photoUrls}
+                selected={selected}
+                onSelect={selectIds}
               />
             ) : (
               <div className="table-shell">
@@ -1160,6 +1373,7 @@ export default function AssetAuditDetailPage() {
                     const bookCondition = conditionLookup.get(r.book_condition_id);
                     return (
                       <div key={r.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                        {canEditResults && <RowCheck checked={selected.has(r.id)} onChange={(on) => selectIds([r.id], on)} label={`เลือก ${r.asset_code ?? r.name}`} />}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs text-slate-400">#{(currentPage - 1) * pageSize + index + 1}</span>
@@ -1195,6 +1409,15 @@ export default function AssetAuditDetailPage() {
                 <table className="hidden table-base md:table">
                   <thead>
                     <tr>
+                      {canEditResults && (
+                        <th className="w-10 text-center">
+                          <RowCheck
+                            checked={pageRows.length > 0 && pageRows.every((r) => selected.has(r.id))}
+                            onChange={(on) => selectIds(pageRows.map((r) => r.id), on)}
+                            label="เลือกทั้งหน้า"
+                          />
+                        </th>
+                      )}
                       <th className="w-14 text-center">ลำดับ</th>
                       <th className="w-14"></th>
                       <th>รหัสครุภัณฑ์</th>
@@ -1212,6 +1435,11 @@ export default function AssetAuditDetailPage() {
                       const bookCondition = conditionLookup.get(r.book_condition_id);
                       return (
                         <tr key={r.id}>
+                          {canEditResults && (
+                            <td className="text-center">
+                              <RowCheck checked={selected.has(r.id)} onChange={(on) => selectIds([r.id], on)} label={`เลือก ${r.asset_code ?? r.name}`} />
+                            </td>
+                          )}
                           <td className="text-center tabular-nums text-slate-500">{(currentPage - 1) * pageSize + index + 1}</td>
                           <td>
                             <ItemThumbnail photoPath={r.photo_path} photoUrls={photoUrls} alt={r.name} size="sm" />
@@ -1241,7 +1469,7 @@ export default function AssetAuditDetailPage() {
                     })}
                     {filteredRows.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="table-empty">
+                        <td colSpan={9} className="table-empty">
                           ไม่พบรายการที่ตรงกับตัวกรอง
                         </td>
                       </tr>
