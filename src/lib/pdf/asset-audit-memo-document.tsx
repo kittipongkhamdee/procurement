@@ -1,7 +1,7 @@
 import React from "react";
 import { Document, Page, StyleSheet, Text, View, type Styles } from "@react-pdf/renderer";
 import { THAI_MONTHS } from "@/lib/thai";
-import type { AuditMemoForm } from "@/lib/asset-audit-memo";
+import { issueTotal, type AuditMemoForm } from "@/lib/asset-audit-memo";
 import { registerThSarabunFont, t } from "./thai-pdf";
 import { MemoHeader } from "./approval-document";
 import { wrapByWidth as wrapWith, measureText as measureWith } from "./thai-measure";
@@ -117,7 +117,8 @@ export function AssetAuditMemoDocument({ form: f }: { form: AuditMemoForm }) {
   // ข้อ 2.2: จำนวน 0 พิมพ์เป็น "-" (ว่าง = ยังไม่ทราบ คงเส้นจุดไว้เขียนมือ)
   const nz = (v: string) => (v.trim() !== "" && Number(v) === 0 ? "-" : n(v));
   // ข้อ 2.2 (ชำรุด เสื่อมคุณภาพ สูญไป ไม่จำเป็นต้องใช้) เป็น 0 = ไม่ต้องเสนอแต่งตั้งคณะกรรมการสอบหาข้อเท็จจริง; ปล่อยว่าง (ยังไม่ทราบ/เขียนมือ) = คงข้อเสนอไว้
-  const hasIssues = f.c_issue.trim() === "" || (Number(f.c_issue) || 0) > 0;
+  const issue = issueTotal(f);
+  const hasIssues = issue === "" || (Number(issue) || 0) > 0;
   const unit = school;
   // ปีของยอดคงเหลือ "ณ วันที่ ๓๐ กันยายน …"
   const bal = parts(f.balance_date);
@@ -144,7 +145,7 @@ export function AssetAuditMemoDocument({ form: f }: { form: AuditMemoForm }) {
         <Para text={`${td(1)}. การตรวจสอบการรับ – จ่าย วัสดุ ผู้รับผิดชอบได้ดำเนินการตรวจสอบบัญชีวัสดุและตรวจสอบเอกสารรับ – จ่าย แล้วปรากฏว่าการรับ – จ่าย วัสดุ มีความถูกต้อง สำหรับการตรวจรับวัสดุทุกรายการมียอดคงเหลือถูกต้องตามบัญชี`} />
         <Para text={`${td(2)}. การตรวจสอบครุภัณฑ์ ผู้รับผิดชอบได้ดำเนินการตรวจสอบจากทะเบียนคุมทรัพย์สิน จำนวนรวมทั้งสิ้น ${n(f.total)} รายการ ปรากฏผลการตรวจสอบ ดังนี้`} gap={2} />
         <Para left={INDENT} indent={0} gap={2} keep={[`จำนวน ${n(f.c_ok)} รายการ`]} text={`${td("2.1")} พัสดุมีความถูกต้อง ครบถ้วน มีสถานะใช้งานได้ตามปกติ จำนวน ${n(f.c_ok)} รายการ`} />
-        <Para left={INDENT} indent={0} gap={4} keep={[`จำนวน ${nz(f.c_issue)} รายการ`]} text={`${td("2.2")} พัสดุชำรุด เสื่อมคุณภาพ สูญไป และไม่จำเป็นต้องใช้ในหน่วยงานของรัฐ จำนวน ${nz(f.c_issue)} รายการ`} />
+        <Para left={INDENT} indent={0} gap={4} keep={[`จำนวน ${nz(issue)} รายการ`]} text={`${td("2.2")} พัสดุชำรุด เสื่อมคุณภาพ สูญไป และไม่จำเป็นต้องใช้ในหน่วยงานของรัฐ จำนวน ${nz(issue)} รายการ`} />
         <Para indent={0} text={`โดยสรุปรายการครุภัณฑ์ตามข้อ ${td("2.1")} – ${td("2.2")} รายละเอียดตามเอกสารแนบ`} />
         <Para
           keep={keep}

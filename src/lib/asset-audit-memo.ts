@@ -18,10 +18,14 @@ export type AuditMemoForm = {
   order_date: string;
   /** วันที่ยอดคงเหลือที่ตรวจนับ ("ณ วันที่ ๓๐ กันยายน …") (ISO) — ใช้ในบันทึกนำเสนอ */
   balance_date: string;
-  /** ผลการตรวจสอบครุภัณฑ์จากทะเบียนคุมทรัพย์สิน: รวมทั้งสิ้น / ๒.๑ ใช้งานได้ตามปกติ / ๒.๒ ชำรุด เสื่อมคุณภาพ สูญไป และไม่จำเป็นต้องใช้ (รวมกัน) */
+  /** ผลการตรวจสอบครุภัณฑ์จากทะเบียนคุมทรัพย์สิน: รวมทั้งสิ้น / ปกติ (พิมพ์ข้อ ๒.๑) / ชำรุด เสื่อมสภาพ ไม่จำเป็นต้องใช้ สูญไป
+   *  แยกนับในระบบ แต่ในเอกสารพิมพ์รวมเป็นข้อ ๒.๒ ข้อเดียว (ดู issueTotal) */
   total: string;
   c_ok: string;
-  c_issue: string;
+  c_broken: string;
+  c_worn: string;
+  c_unneeded: string;
+  c_missing: string;
   /** หน่วยงานที่รับผิดชอบด้านพัสดุ (จึงเรียนมาเพื่อโปรดทราบ และมอบหมายให้ …) เช่น ฝ่ายบริหารงานทั่วไป */
   assign_unit: string;
   /** "1" = พิมพ์บันทึกนำเสนอ (แผ่นสุดท้าย) ด้วย, "0" = ไม่พิมพ์ */
@@ -71,10 +75,18 @@ export function decodeAuditMemoOverrides(encoded: string | null | undefined): Pa
 
 /** สภาพครุภัณฑ์ (ชื่อสภาพเป็นข้อมูลตั้งต้นที่โรงเรียนกำหนดเอง) → หมวดผลตรวจ: ชำรุด / เสื่อมสภาพ / ไม่จำเป็นต้องใช้ / อื่นๆ = ปกติ
  *  ใช้ทั้งตอนนับค่าเริ่มต้นของบันทึกรายงาน และตารางสรุปในแท็บ "รายงานสรุป" ให้ตัวเลขตรงกัน (ปกติ = ข้อ 2.1, นอกนั้นรวมกับตรวจไม่พบ = ข้อ 2.2) */
-export function conditionBucket(name: string | undefined): "broken" | "worn" | "unneeded" | "ok" {
+export function conditionBucket(name: string | undefined): "broken" | "worn" | "unneeded" | "missing" | "ok" {
   const n = name ?? "";
+  if (/สูญ|หาย/.test(n)) return "missing";
   if (/ไม่จำเป็น|ไม่ใช้|เลิกใช้|ไม่ต้องใช้/.test(n)) return "unneeded";
   if (/ชำรุด|เสีย|พัง/.test(n)) return "broken";
   if (/เสื่อม/.test(n)) return "worn";
   return "ok";
+}
+
+/** ผลรวมข้อ ๒.๒ ที่พิมพ์ในเอกสาร = ชำรุด + เสื่อมสภาพ + ไม่จำเป็นต้องใช้ + สูญไป/ไม่พบ — ทุกช่องว่าง = "" (ยังไม่ทราบ คงเส้นจุดไว้เขียนมือ) */
+export function issueTotal(f: Pick<AuditMemoForm, "c_broken" | "c_worn" | "c_unneeded" | "c_missing">): string {
+  const vals = [f.c_broken, f.c_worn, f.c_unneeded, f.c_missing];
+  if (vals.every((v) => v.trim() === "")) return "";
+  return String(vals.reduce((a, v) => a + (Number(v) || 0), 0));
 }

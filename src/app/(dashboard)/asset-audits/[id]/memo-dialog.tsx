@@ -8,7 +8,7 @@ import { Modal, type ModalHandle } from "@/components/modal";
 import { ThaiDatePicker } from "@/components/thai-date-picker";
 import { PrinterIcon } from "@/components/icons";
 import { toastError } from "@/lib/swal";
-import { encodeAuditMemoOverrides, mergeAuditMemoForm, type AuditMemoForm } from "@/lib/asset-audit-memo";
+import { encodeAuditMemoOverrides, issueTotal, mergeAuditMemoForm, type AuditMemoForm } from "@/lib/asset-audit-memo";
 import { getAuditMemoDefaults } from "../memo-actions";
 
 const storeKey = (roundId: string) => `asset-audit-memo:${roundId}`;
@@ -125,7 +125,7 @@ export function AuditMemoDialog({ roundId, className = "btn-secondary btn-sm" }:
   }
 
   const num = (v: string) => Number(v) || 0;
-  const sum = form ? num(form.c_ok) + num(form.c_issue) : 0;
+  const sum = form ? num(form.c_ok) + num(form.c_broken) + num(form.c_worn) + num(form.c_unneeded) + num(form.c_missing) : 0;
 
   return (
     <Modal
@@ -167,14 +167,21 @@ export function AuditMemoDialog({ roundId, className = "btn-secondary btn-sm" }:
             </div>
           </Group>
 
-          <Group title="ผลการตรวจสอบครุภัณฑ์ (ข้อ 2 จากทะเบียนคุมทรัพย์สิน)" hint="ระบบนับให้จากผลตรวจนับของรอบนี้ — ข้อ 2.2 = ชำรุด / เสื่อม / ไม่จำเป็นต้องใช้ (ตามชื่อสภาพที่กรรมการเลือก) รวมกับที่ตรวจไม่พบ ส่วนสภาพอื่นนับเป็นใช้งานได้ตามปกติ แก้ไขตามจริงได้">
+          <Group title="ผลการตรวจสอบครุภัณฑ์ (ข้อ 2 จากทะเบียนคุมทรัพย์สิน)" hint="ระบบนับให้จากสภาพที่กรรมการเลือกในรอบนี้ แยกตามสภาพ (ชื่อสภาพมีคำว่า ชำรุด / เสื่อม / ไม่จำเป็น / สูญ-หาย จะเข้าแต่ละช่อง — สภาพอื่นนับเป็นใช้งานได้ปกติ; ตรวจไม่พบนับรวมในสูญไป) แก้ไขตามจริงได้ — ในเอกสารพิมพ์ ช่องชำรุด/เสื่อม/ไม่จำเป็น/สูญไป จะรวมเป็นข้อ 2.2 ข้อเดียว">
             <NumberField label="จำนวนรวมทั้งสิ้น (รายการ)" value={form.total} onChange={(v) => set("total", v)} />
-            <NumberField label="2.1 ใช้งานได้ตามปกติ" value={form.c_ok} onChange={(v) => set("c_ok", v)} />
-            <NumberField label="2.2 ชำรุด เสื่อมคุณภาพ สูญไป และไม่จำเป็นต้องใช้" value={form.c_issue} onChange={(v) => set("c_issue", v)} />
-            <p className="text-xs text-slate-500 sm:col-span-3">ถ้า 2.2 เป็น 0 เอกสารจะไม่มีข้อเสนอแต่งตั้งคณะกรรมการสอบหาข้อเท็จจริง (ทั้งในรายงานและบันทึกนำเสนอ)</p>
+            <NumberField label="ใช้งานได้ตามปกติ (ข้อ 2.1)" value={form.c_ok} onChange={(v) => set("c_ok", v)} />
+            <div />
+            <NumberField label="ชำรุด" value={form.c_broken} onChange={(v) => set("c_broken", v)} />
+            <NumberField label="เสื่อมคุณภาพ" value={form.c_worn} onChange={(v) => set("c_worn", v)} />
+            <NumberField label="ไม่จำเป็นต้องใช้ในราชการ" value={form.c_unneeded} onChange={(v) => set("c_unneeded", v)} />
+            <NumberField label="สูญไป / ตรวจไม่พบ" value={form.c_missing} onChange={(v) => set("c_missing", v)} />
+            <p className="text-sm text-slate-700 sm:col-span-3">
+              พิมพ์เป็นข้อ 2.2 (รวม 4 ช่องข้างบน): <span className="font-semibold">{issueTotal(form) === "" ? "(เส้นจุด)" : issueTotal(form)}</span> รายการ
+            </p>
+            <p className="text-xs text-slate-500 sm:col-span-3">ถ้าข้อ 2.2 รวมเป็น 0 เอกสารจะไม่มีข้อเสนอแต่งตั้งคณะกรรมการสอบหาข้อเท็จจริง (ทั้งในรายงานและบันทึกนำเสนอ)</p>
             {sum !== num(form.total) && (
               <p className="text-xs text-amber-700 sm:col-span-3">
-                ผลรวม 2.1–2.2 ({sum}) ไม่เท่ากับจำนวนรวมทั้งสิ้น ({num(form.total)}) — อาจมีรายการที่ยังไม่ได้ตรวจนับ
+                ผลรวมทุกช่อง ({sum}) ไม่เท่ากับจำนวนรวมทั้งสิ้น ({num(form.total)}) — อาจมีรายการที่ยังไม่ได้ตรวจนับ
               </p>
             )}
           </Group>
