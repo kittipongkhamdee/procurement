@@ -669,31 +669,73 @@ function AcknowledgeTimeline({ round }: { round: Round }) {
   );
 }
 
-/** การ์ดสรุปผลตรวจนับ (ทั้งหมด/ตรงบัญชี/ต่างจากบัญชี/ไม่พบ) + แถบความคืบหน้า — ทุกคนที่เปิดรอบตรวจเห็นเหมือนกัน */
-function AuditTotalsCards({ totals, inspectedCount }: { totals: { total: number; match: number; diff: number; notFound: number }; inspectedCount: number }) {
+const ACCENT_BY_BADGE: Record<string, string> = {
+  emerald: "#059669",
+  green: "#059669",
+  amber: "#d97706",
+  yellow: "#d97706",
+  orange: "#ea580c",
+  red: "#dc2626",
+  blue: "#2563eb",
+  slate: "#64748b",
+  gray: "#64748b",
+};
+
+/** การ์ดผลการตรวจนับ — แยกตามสภาพที่กรรมการกำหนดจริง (สภาพที่ครูสำรวจเป็นแค่ข้อมูลเบื้องต้น) + ตรวจไม่พบ + ยังไม่ตรวจ */
+function ResultCards({
+  rows,
+  conditions,
+  totals,
+}: {
+  rows: AuditItemRow[];
+  conditions: Condition[];
+  totals: { total: number; pending: number; diff: number; notFound: number };
+}) {
+  const byCondition = new Map<string, number>();
+  for (const r of rows) {
+    if (r.found === true && r.actual_condition_id) byCondition.set(r.actual_condition_id, (byCondition.get(r.actual_condition_id) ?? 0) + 1);
+  }
+  const conditionCards = conditions.filter((c) => (byCondition.get(c.id) ?? 0) > 0);
+  const fmt = (n: number) => n.toLocaleString("th-TH");
+  const card = (key: string, label: string, value: number, accent: string) => (
+    <div key={key} className="stat-card" style={{ "--accent": accent } as React.CSSProperties}>
+      <p className="stat-label">{label}</p>
+      <p className="stat-value">{fmt(value)}</p>
+    </div>
+  );
   return (
     <>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="stat-card" style={{ "--accent": "#1b4177" } as React.CSSProperties}>
-          <p className="stat-label">รายการทั้งหมด</p>
-          <p className="stat-value">{totals.total.toLocaleString("th-TH")}</p>
-        </div>
-        <div className="stat-card" style={{ "--accent": "#059669" } as React.CSSProperties}>
-          <p className="stat-label">พบตรงบัญชี</p>
-          <p className="stat-value">{totals.match.toLocaleString("th-TH")}</p>
-        </div>
-        <div className="stat-card" style={{ "--accent": "#d97706" } as React.CSSProperties}>
-          <p className="stat-label">สภาพต่างจากบัญชี</p>
-          <p className="stat-value">{totals.diff.toLocaleString("th-TH")}</p>
-        </div>
-        <div className="stat-card" style={{ "--accent": "#dc2626" } as React.CSSProperties}>
-          <p className="stat-label">ตรวจไม่พบ</p>
-          <p className="stat-value">{totals.notFound.toLocaleString("th-TH")}</p>
-        </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {card("total", "รายการทั้งหมด", totals.total, "#1b4177")}
+        {conditionCards.map((c) => card(c.id, `พบ — ${c.name}`, byCondition.get(c.id) ?? 0, ACCENT_BY_BADGE[c.badge_color] ?? "#64748b"))}
+        {card("notFound", "ตรวจไม่พบ", totals.notFound, "#dc2626")}
+        {card("pending", "ยังไม่ตรวจ", totals.pending, "#94a3b8")}
       </div>
+      <p className="mt-2 text-xs text-slate-500">
+        สภาพที่พบจริงต่างจากที่ครูสำรวจไว้เบื้องต้น {fmt(totals.diff)} รายการ (ดูได้ที่แท็บ &quot;สรุปผลต่าง&quot;)
+      </p>
+    </>
+  );
+}
+
+/** ผลการตรวจนับ + แถบความคืบหน้า — ทุกคนที่เปิดรอบตรวจเห็นเหมือนกัน */
+function AuditTotalsCards({
+  rows,
+  conditions,
+  totals,
+  inspectedCount,
+}: {
+  rows: AuditItemRow[];
+  conditions: Condition[];
+  totals: { total: number; pending: number; diff: number; notFound: number };
+  inspectedCount: number;
+}) {
+  return (
+    <>
+      <ResultCards rows={rows} conditions={conditions} totals={totals} />
       <div className="card mt-4">
         <AuditProgressBar inspected={inspectedCount} total={totals.total} />
-  </div>
+      </div>
     </>
   );
 }
@@ -707,6 +749,8 @@ function ExecutiveOverview({
   inspectors,
   totals,
   inspectedCount,
+  rows,
+  conditions,
   diffRows,
   conditionLookup,
   handleExportDiff,
@@ -719,6 +763,8 @@ function ExecutiveOverview({
   inspectors: Inspector[];
   totals: { total: number; pending: number; match: number; diff: number; notFound: number };
   inspectedCount: number;
+  rows: AuditItemRow[];
+  conditions: Condition[];
   diffRows: AuditItemRow[];
   conditionLookup: Map<string, Condition>;
   handleExportDiff: () => void;
@@ -753,8 +799,8 @@ function ExecutiveOverview({
       </div>
 
       <div>
-        <div className="mb-3 text-sm font-semibold text-slate-700">ภาพรวมผลตรวจนับ</div>
-        <AuditTotalsCards totals={totals} inspectedCount={inspectedCount} />
+        <div className="mb-3 text-sm font-semibold text-slate-700">ผลการตรวจนับ</div>
+        <AuditTotalsCards rows={rows} conditions={conditions} totals={totals} inspectedCount={inspectedCount} />
       </div>
 
       <AccordionSection title="คณะผู้ตรวจสอบพัสดุ" icon={<UsersIcon className="h-4 w-4" />} defaultOpen>
@@ -1170,6 +1216,8 @@ export default function AssetAuditDetailPage() {
           inspectors={inspectors}
           totals={totals}
           inspectedCount={inspectedCount}
+          rows={rows}
+          conditions={conditions}
           diffRows={diffRows}
           conditionLookup={conditionLookup}
           handleExportDiff={handleExportDiff}
@@ -1185,7 +1233,8 @@ export default function AssetAuditDetailPage() {
       </p>
 
       <div className="mt-4">
-        <AuditTotalsCards totals={totals} inspectedCount={inspectedCount} />
+        <div className="mb-3 text-sm font-semibold text-slate-700">ผลการตรวจนับ</div>
+        <AuditTotalsCards rows={rows} conditions={conditions} totals={totals} inspectedCount={inspectedCount} />
       </div>
 
       <div className="mt-4 flex gap-1 overflow-x-auto border-b border-slate-200">
@@ -1554,24 +1603,7 @@ export default function AssetAuditDetailPage() {
 
         {tab === "report" && (
           <div className="card space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-lg border border-slate-200 p-3 text-center">
-                <p className="text-2xl font-semibold text-slate-900">{totals.total}</p>
-                <p className="text-xs text-slate-500">รายการทั้งหมด</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 p-3 text-center">
-                <p className="text-2xl font-semibold text-emerald-700">{totals.match}</p>
-                <p className="text-xs text-slate-500">พบตรงบัญชี</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 p-3 text-center">
-                <p className="text-2xl font-semibold text-amber-700">{totals.diff}</p>
-                <p className="text-xs text-slate-500">สภาพต่างจากบัญชี</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 p-3 text-center">
-                <p className="text-2xl font-semibold text-red-700">{totals.notFound}</p>
-                <p className="text-xs text-slate-500">ตรวจไม่พบ</p>
-              </div>
-            </div>
+            <ResultCards rows={rows} conditions={conditions} totals={totals} />
 
             <div>
               <label className="label">สรุปผล/ข้อเสนอแนะ (สำหรับรายงานเสนอผู้แต่งตั้ง)</label>
