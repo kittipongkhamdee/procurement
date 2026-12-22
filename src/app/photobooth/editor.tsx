@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import { decorBox, drawDecor, drawSheet, type Decor, type Sheet, type StickerItem, type TextItem } from "@/lib/photobooth/compose";
 import { LOOKS } from "@/lib/photobooth/looks";
-import { PHRASES, STICKERS, loadStickers } from "@/lib/photobooth/stickers";
-import { PATTERNS, THEMES, customTheme, drawBackground, type Pattern, type Theme } from "@/lib/photobooth/themes";
+import { FESTIVE_PHRASES, FESTIVE_STICKERS, GENERAL_STICKERS, PHRASES, loadStickers } from "@/lib/photobooth/stickers";
+import { FESTIVE_THEMES, PATTERNS, THEMES, customTheme, drawBackground, type Pattern, type Theme } from "@/lib/photobooth/themes";
 import { CloseIcon, TrashIcon } from "@/components/icons";
 
 type Tab = "frame" | "look" | "sticker" | "text" | "pen";
@@ -145,7 +145,10 @@ export function Editor({
   function addText(t: string) {
     const v = t.trim();
     if (!v) return;
-    add({ ...place(80), x: layout.w / 2, kind: "text", text: v, color });
+    const item: TextItem = { ...place(80), x: layout.w / 2, kind: "text", text: v, color };
+    // ข้อความยาวย่อให้พอดีแผ่น
+    const k = Math.min(1, (layout.w * 0.86) / decorBox(item, sheet.font).w);
+    add({ ...item, size: item.size * k });
     setText("");
   }
   const patch = (list: Decor[], next: Movable) => list.map((d) => (d.id === next.id ? next : d));
@@ -324,14 +327,22 @@ export function Editor({
         <div className="min-h-0 flex-1 overflow-y-auto pb-2 pr-1">
           {tab === "frame" && (
             <div className="space-y-4">
-              <div className="grid grid-cols-4 gap-2">
-                {THEMES.map((t) => (
-                  <button key={t.id} type="button" className="opt p-1 text-xs" aria-pressed={sheet.theme.id === t.id} onClick={() => setTheme(t)}>
-                    <ThemeSwatch theme={t} />
-                    <span className="block truncate py-1">{t.name}</span>
-                  </button>
-                ))}
-              </div>
+              {[
+                { name: "คริสต์มาสและปีใหม่", list: FESTIVE_THEMES },
+                { name: "ทั่วไป", list: THEMES },
+              ].map((g) => (
+                <section key={g.name}>
+                  <h2 className="mb-2 text-base">{g.name}</h2>
+                  <div className="grid grid-cols-4 gap-2">
+                    {g.list.map((t) => (
+                      <button key={t.id} type="button" className="opt p-1 text-xs" aria-pressed={sheet.theme.id === t.id} onClick={() => setTheme(t)}>
+                        <ThemeSwatch theme={t} />
+                        <span className="block truncate py-1">{t.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
               <div className="rounded-2xl bg-white p-3">
                 <label className="flex items-center justify-between gap-3">
                   <span className="display">ผสมกรอบเอง</span>
@@ -367,19 +378,29 @@ export function Editor({
           )}
 
           {tab === "sticker" && (
-            <div className="grid grid-cols-5 gap-2 md:grid-cols-4">
-              {STICKERS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-label={s.name}
-                  disabled={!ready}
-                  className="flex aspect-square items-center justify-center rounded-2xl bg-[var(--leaf)]/60 p-2 transition active:scale-90"
-                  onClick={() => add({ ...place(s.aspect > 1.5 ? 110 : 140), kind: "sticker", sticker: s.id })}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={s.url} alt="" className="max-h-full max-w-full" draggable={false} />
-                </button>
+            <div className="space-y-4">
+              {[
+                { name: "คริสต์มาสและปีใหม่", list: FESTIVE_STICKERS },
+                { name: "ทั่วไป", list: GENERAL_STICKERS },
+              ].map((g) => (
+                <section key={g.name}>
+                  <h2 className="mb-2 text-base">{g.name}</h2>
+                  <div className="grid grid-cols-5 gap-2 md:grid-cols-4">
+                    {g.list.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-label={s.name}
+                        disabled={!ready}
+                        className="flex aspect-square items-center justify-center rounded-2xl bg-[var(--leaf)]/60 p-2 transition active:scale-90"
+                        onClick={() => add({ ...place(s.aspect > 1.5 ? 110 : 140), kind: "sticker", sticker: s.id })}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={s.url} alt="" className="max-h-full max-w-full" draggable={false} />
+                      </button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           )}
@@ -407,7 +428,7 @@ export function Editor({
               </form>
               {colorRow}
               <div className="flex flex-wrap gap-2">
-                {PHRASES.map((p) => (
+                {[...FESTIVE_PHRASES, ...PHRASES].map((p) => (
                   <button key={p} type="button" className="display min-h-11 rounded-full bg-white px-4 text-sm" onClick={() => addText(p)}>
                     {p}
                   </button>

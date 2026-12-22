@@ -1,7 +1,7 @@
 // ประกอบแผ่นภาพ: พื้นหลัง → ภาพ → ข้อความ/โลโก้ → ของตกแต่ง — ใช้ตัวเดียวทั้งตัวอย่างบนจอและไฟล์จริง
 
 import type { Layout } from "./layouts";
-import { drawBackground, type Theme } from "./themes";
+import { drawBackground, drawLights, drawSnowCap, type Theme } from "./themes";
 import { STICKERS, stickerImage } from "./stickers";
 
 type Ctx = CanvasRenderingContext2D;
@@ -61,10 +61,18 @@ export function drawSheet(ctx: Ctx, s: Sheet) {
     ctx.restore();
   }
 
+  if (t.festive) {
+    for (const slot of l.slots) drawSnowCap(ctx, slot.x, slot.y, slot.w);
+    ctx.save();
+    drawLights(ctx, l.w, 4);
+    ctx.restore();
+  }
+
   // ข้อความท้ายแผ่น — มีลายพื้นหลังให้รองแผ่นสีทึบ จะได้อ่านออก
   const top = l.footerY;
   const h = l.h - top;
   const cx = l.w / 2;
+  const subtitle = s.subtitle || t.greeting;
   const compact = h < 120;
   const film = t.pattern === "film";
   const maxW = l.w - (film ? 120 : 96);
@@ -77,12 +85,12 @@ export function drawSheet(ctx: Ctx, s: Sheet) {
   }
   ctx.save();
   if (compact) {
-    fitText(ctx, [s.title, s.date].filter(Boolean).join("  •  "), cx, top + h / 2, maxW, 26, 600, t.ink, s.font);
+    fitText(ctx, [s.title, t.greeting ?? s.date].filter(Boolean).join("  •  "), cx, top + h / 2, maxW, 26, 600, t.ink, s.font);
   } else {
     const u = Math.min(h / 206, 1.5);
     const lines = [
       s.title && { text: s.title, size: 38 * u, weight: 600, color: t.ink },
-      s.subtitle && { text: s.subtitle, size: 25 * u, weight: 500, color: t.accent },
+      subtitle && { text: subtitle, size: 25 * u, weight: 500, color: t.accent },
       s.date && { text: s.date, size: 20 * u, weight: 400, color: t.ink },
     ].filter((x) => !!x);
     const logoH = s.logo && h >= 260 ? 72 * u * 0.9 : 0;

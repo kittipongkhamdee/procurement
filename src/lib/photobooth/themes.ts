@@ -1,7 +1,15 @@
 // กรอบ/ลวดลายของแผ่นภาพ — วาดเป็นเวกเตอร์ทั้งหมด (ไม่ใช้อีโมจิ) จึงเหมือนกันทุกเครื่องและคมเมื่อพิมพ์
 
-export type Pattern = "none" | "dots" | "gingham" | "hearts" | "stars" | "stripes" | "film" | "checker" | "confetti" | "grid" | "clouds";
-export type Theme = { id: string; name: string; bg: string; alt: string; pattern: Pattern; ink: string; accent: string; radius: number };
+export type Pattern = "none" | "dots" | "gingham" | "hearts" | "stars" | "stripes" | "film" | "checker" | "confetti" | "grid" | "clouds" | "snow" | "pines" | "candy" | "fireworks";
+export type Theme = { id: string; name: string; bg: string; alt: string; pattern: Pattern; ink: string; accent: string; radius: number; /** ตกแต่งเทศกาล: หิมะเกาะขอบภาพ + ไฟประดับ */ festive?: boolean; /** ข้อความบรรทัดสองเมื่องานไม่ได้ตั้งไว้ */ greeting?: string };
+
+const XMAS = "Merry Christmas & Happy New Year";
+export const FESTIVE_THEMES: Theme[] = [
+  { id: "xmas-red", name: "แดงซานต้า", bg: "#b3122b", alt: "rgba(255,255,255,0.75)", pattern: "snow", ink: "#ffffff", accent: "#ffdf8c", radius: 20, festive: true, greeting: XMAS },
+  { id: "xmas-pine", name: "ป่าสน", bg: "#0f4a35", alt: "#2b7a56", pattern: "pines", ink: "#ffffff", accent: "#ffdf8c", radius: 20, festive: true, greeting: XMAS },
+  { id: "xmas-candy", name: "ลูกกวาด", bg: "#fffaf5", alt: "#d61f3a", pattern: "candy", ink: "#a50f28", accent: "#14603f", radius: 20, festive: true, greeting: XMAS },
+  { id: "newyear", name: "คืนปีใหม่", bg: "#0b1a3d", alt: "#f0c95a", pattern: "fireworks", ink: "#ffffff", accent: "#f7d77a", radius: 20, festive: true, greeting: XMAS },
+];
 
 export const THEMES: Theme[] = [
   { id: "studio", name: "ขาวสตูดิโอ", bg: "#ffffff", alt: "#eeeeee", pattern: "none", ink: "#1c1c1c", accent: "#777777", radius: 0 },
@@ -29,6 +37,7 @@ export const PATTERNS: { id: Pattern; name: string }[] = [
   { id: "grid", name: "กราฟ" },
   { id: "clouds", name: "เมฆ" },
   { id: "confetti", name: "คอนเฟตตี" },
+  { id: "snow", name: "หิมะ" },
   { id: "film", name: "ฟิล์ม" },
 ];
 
@@ -62,6 +71,73 @@ export function starPath(ctx: Ctx, x: number, y: number, r: number, rot = 0) {
     ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
   }
   ctx.closePath();
+}
+
+function snowflake(ctx: Ctx, x: number, y: number, r: number) {
+  ctx.lineWidth = r * 0.16;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const at = (q: number, da: number): [number, number] => [x + Math.cos(a + da) * r * q, y + Math.sin(a + da) * r * q];
+    ctx.moveTo(x, y);
+    ctx.lineTo(...at(1, 0));
+    ctx.moveTo(...at(0.88, 0.32));
+    ctx.lineTo(...at(0.58, 0));
+    ctx.lineTo(...at(0.88, -0.32));
+  }
+  ctx.stroke();
+}
+
+/** หิมะเกาะขอบบนของภาพ — วาดทับหลังวางภาพ */
+export function drawSnowCap(ctx: Ctx, x: number, y: number, w: number) {
+  const rand = rng(Math.round(x * 7 + y * 13) + 5);
+  const s = w / 528;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(x - 6 * s, y + 10 * s);
+  ctx.quadraticCurveTo(x - 4 * s, y - 9 * s, x + 24 * s, y - 9 * s);
+  ctx.lineTo(x + w - 24 * s, y - 9 * s);
+  ctx.quadraticCurveTo(x + w + 4 * s, y - 9 * s, x + w + 6 * s, y + 10 * s);
+  let cx = x + w + 6 * s;
+  while (cx > x - 6 * s) {
+    const step = Math.min(cx - (x - 6 * s), (30 + rand() * 46) * s);
+    const drop = (12 + rand() * 22) * s;
+    ctx.bezierCurveTo(cx - step * 0.1, y + 10 * s + drop, cx - step * 0.9, y + 10 * s + drop, cx - step, y + 10 * s);
+    cx -= step;
+    if (step < 1) break;
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** สายไฟประดับพาดตามแนวนอน */
+export function drawLights(ctx: Ctx, w: number, y: number) {
+  const n = Math.round(w / 200);
+  const span = w / n;
+  const colors = ["#ff4d5e", "#ffd34d", "#41c98a", "#5aa9ff"];
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#1d4a38";
+  ctx.beginPath();
+  ctx.moveTo(0, y);
+  for (let i = 0; i < n; i++) ctx.quadraticCurveTo(i * span + span / 2, y + 26, (i + 1) * span, y);
+  ctx.stroke();
+  for (let i = 0; i < n * 4; i++) {
+    const t = ((i % 4) + 0.5) / 4;
+    const x = (Math.floor(i / 4) + t) * span;
+    const by = y + 2 * t * (1 - t) * 26 + 12;
+    ctx.fillStyle = colors[i % 4];
+    ctx.globalAlpha = 0.28;
+    ctx.beginPath();
+    ctx.arc(x, by, 17, 0, 7);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.ellipse(x, by, 7, 10, 0, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = "#1d4a38";
+    ctx.fillRect(x - 4, by - 13, 8, 6);
+  }
 }
 
 /** ตัวเลขสุ่มแบบคงที่ — ลายต้องเหมือนเดิมทุกครั้งที่วาดใหม่ */
@@ -162,6 +238,72 @@ export function drawBackground(ctx: Ctx, t: Theme, w: number, h: number) {
       }
       break;
     }
+    case "snow":
+      scatter(66, (x, y, i) => {
+        if (i % 3 === 0) return snowflake(ctx, x, y, 19);
+        ctx.beginPath();
+        ctx.arc(x, y, i % 3 === 1 ? 5 : 3, 0, 7);
+        ctx.fill();
+      });
+      break;
+    case "pines":
+      scatter(84, (x, y, i) => {
+        ctx.fillStyle = t.alt;
+        ctx.beginPath();
+        for (const [top, half] of [
+          [-30, 14],
+          [-16, 20],
+          [0, 26],
+        ]) {
+          ctx.moveTo(x, y + top);
+          ctx.lineTo(x + half, y + top + 24);
+          ctx.lineTo(x - half, y + top + 24);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.fillStyle = "#ffdf8c";
+        starPath(ctx, x, y - 31, 8);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(x + 42, y + (i % 2 ? 10 : -14), 4, 0, 7);
+        ctx.fill();
+      });
+      break;
+    case "candy":
+      for (let x = -h; x < w; x += 72) {
+        for (const [o, sw, c] of [
+          [0, 30, "#d61f3a"],
+          [44, 8, "#1d7a50"],
+        ] as const) {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.moveTo(x + o, h);
+          ctx.lineTo(x + o + sw, h);
+          ctx.lineTo(x + o + sw + h, 0);
+          ctx.lineTo(x + o + h, 0);
+          ctx.fill();
+        }
+      }
+      break;
+    case "fireworks":
+      ctx.lineCap = "round";
+      scatter(124, (x, y, i) => {
+        ctx.strokeStyle = ["#f0c95a", "#ff6b81", "#8fd0f5"][i % 3];
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let k = 0; k < 12; k++) {
+          const a = (k * Math.PI) / 6;
+          const r = k % 2 ? 32 : 44;
+          ctx.moveTo(x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4);
+          ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+        }
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        starPath(ctx, x + 62, y + 14, 7);
+        ctx.fill();
+      });
+      break;
     case "film":
       for (let y = 16; y < h - 10; y += 40) {
         for (const x of [8, w - 26]) {
