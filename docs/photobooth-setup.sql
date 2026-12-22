@@ -16,6 +16,8 @@ create table if not exists public.booth_events (
   max_photos integer not null default 1000 check (max_photos between 1 and 5000),
   created_at timestamptz not null default now()
 );
+-- ธีมหน้าตาระบบของงาน (รหัสตาม src/lib/photobooth/ui-themes.ts)
+alter table public.booth_events add column if not exists theme text not null default 'mint' check (char_length(theme) <= 30);
 -- เปิดได้ทีละงาน
 create unique index if not exists booth_events_one_open on public.booth_events (is_open) where is_open;
 

@@ -2,8 +2,8 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-export type BoothSettings = { countdown: 3 | 5 | 10; extra: boolean; flash: boolean; sound: boolean; mirror: boolean; kiosk: boolean; title: string; subtitle: string };
-const DEFAULTS: BoothSettings = { countdown: 3, extra: true, flash: true, sound: true, mirror: true, kiosk: false, title: "", subtitle: "" };
+export type BoothSettings = { countdown: 3 | 5 | 10; extra: boolean; flash: boolean; sound: boolean; mirror: boolean; kiosk: boolean; title: string; subtitle: string; /** ธีมที่เลือกในเครื่องนี้ (ว่าง = ตามงาน) */ uiTheme: string };
+const DEFAULTS: BoothSettings = { countdown: 3, extra: true, flash: true, sound: true, mirror: true, kiosk: false, title: "", subtitle: "", uiTheme: "" };
 const KEY = "booth-settings";
 let current: BoothSettings | null = null;
 const subs = new Set<() => void>();

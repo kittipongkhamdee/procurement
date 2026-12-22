@@ -6,14 +6,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSchoolSettings } from "@/lib/school-settings";
 import { fetchOpenEvent, flushQueue, type BoothEvent } from "@/lib/photobooth/cloud";
 import { exportJpeg, type Decor, type Sheet } from "@/lib/photobooth/compose";
-import { LAYOUTS, layoutById, slotAspect, type Layout } from "@/lib/photobooth/layouts";
+import { layoutById, slotAspect } from "@/lib/photobooth/layouts";
 import { LOOKS, LookRenderer, centerCrop, lookById, type Look } from "@/lib/photobooth/looks";
 import { beep, shutter, unlockSound } from "@/lib/photobooth/sound";
 import { loadStickers } from "@/lib/photobooth/stickers";
-import { THEMES, type Theme } from "@/lib/photobooth/themes";
+import type { Theme } from "@/lib/photobooth/themes";
+import { defaultFrame } from "@/lib/photobooth/ui-themes";
 import { CameraIcon, CloseIcon, SettingsIcon, UploadIcon } from "@/components/icons";
 import { Editor } from "./editor";
 import { Finish, type Output } from "./finish";
+import { LayoutPanel, LookPanel, ThemeDialog } from "./setup-panels";
+import { ThemeShell, stickerUrl, useUiTheme } from "./theme-shell";
 import { useCamera } from "./use-camera";
 import { useBoothSettings, type BoothSettings } from "./use-settings";
 
@@ -82,17 +85,6 @@ function Thumb({ source, className }: { source: HTMLCanvasElement; className?: s
   return <canvas ref={ref} className={className} />;
 }
 
-function LayoutIcon({ layout }: { layout: Layout }) {
-  return (
-    <svg viewBox={`0 0 ${layout.w} ${layout.h}`} className="h-14" aria-hidden>
-      <rect width={layout.w} height={layout.h} rx={30} fill="#9fd6bd" />
-      {layout.slots.map((s, i) => (
-        <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={16} fill="#14302a" />
-      ))}
-    </svg>
-  );
-}
-
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4">
@@ -102,14 +94,28 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   );
 }
 
-function SettingsDialog({ open, onClose, settings, update, event, schoolName }: { open: boolean; onClose: () => void; settings: BoothSettings; update: (p: Partial<BoothSettings>) => void; event: BoothEvent | null; schoolName: string }) {
+function SettingsDialog({
+  open,
+  onClose,
+  settings,
+  update,
+  event,
+  schoolName,
+}: {
+  open: boolean;
+  onClose: () => void;
+  settings: BoothSettings;
+  update: (p: Partial<BoothSettings>) => void;
+  event: BoothEvent | null;
+  schoolName: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) ref.current?.showModal();
     else ref.current?.close();
   }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()} className="m-auto max-h-[90dvh] w-full max-w-md rounded-3xl bg-white p-6 text-[var(--ink)] backdrop:bg-[#14302a]/60">
+    <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()} className="m-auto max-h-[90dvh] w-full max-w-md rounded-3xl bg-white p-6 text-[var(--ink)] backdrop:bg-black/60">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-xl">ตั้งค่าเครื่องนี้</h2>
         <button type="button" aria-label="ปิด" className="bt bt-ghost min-h-11 px-3" onClick={() => ref.current?.close()}>
@@ -132,7 +138,13 @@ function SettingsDialog({ open, onClose, settings, update, event, schoolName }: 
             </label>
             <label className="block">
               ข้อความบรรทัดสอง
-              <input value={settings.subtitle} placeholder="ชื่องานหรือกิจกรรม" maxLength={120} className="mt-1 min-h-12 w-full rounded-xl border border-[var(--leaf)] px-3 text-base" onChange={(e) => update({ subtitle: e.target.value })} />
+              <input
+                value={settings.subtitle}
+                placeholder="ชื่องานหรือกิจกรรม"
+                maxLength={120}
+                className="mt-1 min-h-12 w-full rounded-xl border border-[var(--leaf)] px-3 text-base"
+                onChange={(e) => update({ subtitle: e.target.value })}
+              />
             </label>
           </div>
         )}
@@ -156,7 +168,10 @@ export function Booth() {
   const [layoutId, setLayoutId] = useState("strip4");
   const [lookId, setLookId] = useState("natural");
   const [smooth, setSmooth] = useState(0.4);
-  const [theme, setTheme] = useState<Theme>(THEMES[0]);
+  const ui = useUiTheme(event);
+  const [frame, setFrame] = useState<Theme | null>(null); // null = กรอบเริ่มต้นของธีมงาน
+  const theme = frame ?? defaultFrame(ui);
+  const [showThemes, setShowThemes] = useState(false);
   const [raws, setRaws] = useState<HTMLCanvasElement[]>([]);
   const [picked, setPicked] = useState<number[]>([]);
   const [decor, setDecor] = useState<Decor[]>([]);
@@ -221,7 +236,11 @@ export function Booth() {
   useEffect(() => {
     let lock: WakeLockSentinel | null = null;
     const ask = () => {
-      if (document.visibilityState === "visible") navigator.wakeLock?.request("screen").then((l) => (lock = l), () => {});
+      if (document.visibilityState === "visible")
+        navigator.wakeLock?.request("screen").then(
+          (l) => (lock = l),
+          () => {},
+        );
     };
     ask();
     document.addEventListener("visibilitychange", ask);
@@ -258,9 +277,9 @@ export function Booth() {
       const k = Math.min(1, LIVE_MAX[liveTier] / Math.max(crop.w, crop.h));
       r.render(video, vw, vh, crop, mirror, Math.round(crop.w * k), Math.round(crop.h * k), lk, liveTier === LIVE_MAX.length - 1 ? 0 : smooth);
       if (frame++ % 6 === 0) {
-        const i = (frame / 6 | 0) % LOOKS.length;
+        const i = ((frame / 6) | 0) % LOOKS.length;
         const ctx = lookThumbs.current[i]?.getContext("2d");
-        if (ctx && small.render(video, vw, vh, centerCrop(vw, vh, 1), mirror, 112, 112, LOOKS[i], 0)) ctx.drawImage(small.canvas, 0, 0);
+        if (ctx && small.render(video, vw, vh, centerCrop(vw, vh, 1), mirror, 160, 160, LOOKS[i], 0)) ctx.drawImage(small.canvas, 0, 0);
       }
     };
     raf = requestAnimationFrame(loop);
@@ -276,7 +295,7 @@ export function Booth() {
     setCount(null);
     setFlash("off");
     setNotice("");
-    setTheme(THEMES[0]);
+    setFrame(null);
     setStep("setup");
   }, []);
 
@@ -356,7 +375,7 @@ export function Booth() {
 
   // รีโมตเลื่อนสไลด์/คีย์บอร์ดเป็นปุ่มชัตเตอร์
   useEffect(() => {
-    if (step !== "setup" || showSettings) return;
+    if (step !== "setup" || showSettings || showThemes) return;
     const on = (e: KeyboardEvent) => {
       if (![" ", "Enter", "PageDown"].includes(e.key) || (e.target as HTMLElement).closest("button,input,a,select,summary,label")) return;
       e.preventDefault();
@@ -364,7 +383,7 @@ export function Booth() {
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [step, showSettings, shoot]);
+  }, [step, showSettings, showThemes, shoot]);
 
   // โหมดตู้: ล้างภาพของคนก่อนหน้าเมื่อไม่มีคนใช้
   useEffect(() => {
@@ -412,229 +431,220 @@ export function Booth() {
   const inLine = typeof navigator !== "undefined" && /\bLine\//i.test(navigator.userAgent);
 
   return (
-    <div ref={root} className={`flex flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:px-8 ${step === "decorate" ? "fixed inset-0 overflow-hidden" : "flex-1"}`}>
-      <header className="mb-3 flex shrink-0 items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="display truncate text-lg leading-snug md:text-xl">{title}</p>
-          {subtitle && <p className="truncate text-sm">{subtitle}</p>}
-        </div>
-        {step !== "setup" && (
-          <ol className="hidden items-center gap-1 text-sm lg:flex" aria-label="ขั้นตอน">
-            {STEPS.map((s, i) => (
-              <li key={s.id} aria-current={i === stepIndex ? "step" : undefined} className={`rounded-full px-3 py-1.5 ${i === stepIndex ? "bg-[var(--ink)] text-white" : i < stepIndex ? "bg-[var(--leaf)]" : ""}`}>
-                {s.name}
-              </li>
-            ))}
-          </ol>
+    <ThemeShell theme={ui} calm={step !== "setup"}>
+      <div ref={root} className={`flex flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 md:px-8 ${step === "decorate" ? "fixed inset-0 overflow-hidden" : "flex-1"}`}>
+        <header className={`mb-3 flex shrink-0 items-center gap-3 ${ui.lights ? "pt-4" : ""}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={stickerUrl(ui.stickers[0])} alt="" className="h-11 shrink-0 md:h-14" />
+          <div className="min-w-0 flex-1">
+            <p className="display truncate text-lg leading-snug md:text-2xl">{title}</p>
+            {subtitle && <p className="truncate text-sm">{subtitle}</p>}
+          </div>
+          {step !== "setup" && (
+            <ol className="hidden items-center gap-1 text-sm lg:flex" aria-label="ขั้นตอน">
+              {STEPS.map((s, i) => (
+                <li
+                  key={s.id}
+                  aria-current={i === stepIndex ? "step" : undefined}
+                  className={`rounded-full px-3 py-1.5 ${i === stepIndex ? "bg-[var(--on)] text-[var(--page)]" : i < stepIndex ? "bg-[var(--leaf)] text-[var(--ink)]" : ""}`}
+                >
+                  {s.name}
+                </li>
+              ))}
+            </ol>
+          )}
+          {step === "setup" ? (
+            <>
+              {event && (
+                <Link href="/photobooth/wall" className="bt bt-ghost min-h-11 px-3 text-sm">
+                  จอรวมภาพ
+                </Link>
+              )}
+              <button type="button" className="bt min-h-11 px-3 text-sm md:px-4" onClick={() => setShowThemes(true)}>
+                <span className="h-5 w-5 rounded-full border-2 border-white shadow-[0_0_0_1px_var(--leaf)]" style={{ background: `linear-gradient(135deg, ${ui.page} 50%, ${ui.main} 50%)` }} aria-hidden />
+                <span className="max-sm:sr-only">ธีม{ui.name}</span>
+              </button>
+              <button type="button" aria-label="ตั้งค่า" className="bt min-h-11 w-11 px-0" onClick={() => setShowSettings(true)}>
+                <SettingsIcon className="h-5 w-5" />
+              </button>
+            </>
+          ) : (
+            step !== "done" && (
+              <button type="button" className="bt bt-ghost min-h-11 px-3 text-sm" onClick={reset}>
+                เริ่มใหม่
+              </button>
+            )
+          )}
+        </header>
+
+        {notice && (
+          <p role="alert" className="mb-3 rounded-2xl bg-white px-4 py-3 text-sm">
+            {notice}
+          </p>
         )}
-        {step === "setup" ? (
-          <>
-            {event && (
-              <Link href="/photobooth/wall" className="bt bt-ghost min-h-11 px-3 text-sm">
-                จอรวมภาพ
-              </Link>
+
+        {live && (
+          <main
+            className={
+              step === "setup"
+                ? "mx-auto grid w-full max-w-[120rem] flex-1 content-start gap-4 lg:grid-cols-[clamp(13.5rem,18vw,21rem)_minmax(0,1fr)_clamp(13.5rem,18vw,21rem)] lg:content-center lg:items-center lg:gap-6 xl:gap-8"
+                : "flex flex-1 flex-col gap-4 lg:flex-row lg:gap-8"
+            }
+          >
+            {step === "setup" && <LayoutPanel value={layoutId} onChange={setLayoutId} />}
+            <div key="stage" className={step === "setup" ? "max-lg:contents lg:flex lg:flex-col lg:items-center lg:gap-5" : "flex flex-1 items-center justify-center"}>
+              <div
+                className="relative order-1 mx-auto overflow-hidden rounded-[1.75rem] lg:order-none border-[6px] border-white bg-[var(--ink)] shadow-[0_14px_36px_rgb(0_0_0/.22)]"
+                style={{ aspectRatio: aspect, width: `min(100%, calc((100dvh - ${step === "setup" ? "13.5rem" : "9rem"}) * ${aspect}))`, maxHeight: step === "setup" ? undefined : "80dvh" }}
+              >
+                <canvas ref={liveCanvas} className="h-full w-full object-cover" />
+                {cam.state.status === "starting" && <p className="absolute inset-0 grid place-items-center text-white">กำลังเปิดกล้อง…</p>}
+                {cam.state.status === "error" && (
+                  <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-[var(--ink)] p-5 text-center text-white">
+                    <p className="display text-xl">{cam.state.message}</p>
+                    <p className="max-w-sm text-sm">{cam.state.help}</p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <button type="button" className="bt" onClick={() => void cam.retry()}>
+                        ลองอีกครั้ง
+                      </button>
+                      {inLine && (
+                        <a className="bt" href="/photobooth?openExternalBrowser=1">
+                          เปิดในเบราว์เซอร์
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {count !== null && (
+                  <div className="pointer-events-none absolute inset-0 grid place-items-center" role="timer" aria-live="assertive">
+                    <span key={`${shotNo}-${count}`} className="booth-count">
+                      {count}
+                    </span>
+                  </div>
+                )}
+                {step === "shoot" && (
+                  <span className="display absolute left-3 top-3 rounded-full bg-[var(--sun)] px-4 py-1.5 text-sm text-[var(--ink)]">
+                    ภาพที่ {shotNo} จาก {total}
+                  </span>
+                )}
+                {step === "setup" && cam.canSwitch && (
+                  <button type="button" aria-label="สลับกล้อง" className="bt bt-round absolute right-3 top-3" onClick={cam.next}>
+                    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M4 11a8 8 0 0114-4l2 2M20 4v5h-5M20 13a8 8 0 01-14 4l-2-2M4 20v-5h5" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+              {step === "setup" && (
+                <div className="booth-panel sticky bottom-3 z-10 order-4 flex w-full items-center gap-2 !p-2 shadow-[0_8px_24px_rgb(0_0_0/.18)] lg:static lg:order-none lg:w-auto lg:gap-3">
+                  <div className="flex shrink-0 rounded-2xl bg-[var(--mint)] p-1" role="group" aria-label="นับถอยหลัง (วินาที)">
+                    {([3, 5, 10] as const).map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-label={`นับถอยหลัง ${n} วินาที`}
+                        aria-pressed={settings.countdown === n}
+                        className="display min-h-12 min-w-9 rounded-xl px-2 text-sm aria-pressed:bg-[var(--ink)] aria-pressed:text-white lg:min-w-12 xl:px-3"
+                        onClick={() => update({ countdown: n })}
+                      >
+                        {n}
+                        <span className="max-xl:hidden"> วินาที</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="bt bt-main min-w-0 flex-1 px-3 lg:min-w-60 lg:text-xl" disabled={cam.state.status !== "ready"} onClick={() => void shoot()}>
+                    <CameraIcon className="h-6 w-6 shrink-0" /> ถ่าย {total} ภาพ
+                  </button>
+                  <label className="bt min-h-14 shrink-0 cursor-pointer bg-[var(--mint)] px-4 text-sm">
+                    <UploadIcon className="h-5 w-5" />
+                    <span className="max-xl:sr-only">เลือกจากเครื่อง</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="sr-only"
+                      onChange={(e) => {
+                        void importFiles(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {step === "setup" ? (
+              <LookPanel value={lookId} onChange={setLookId} smooth={smooth} setSmooth={setSmooth} thumbs={lookThumbs} />
+            ) : (
+              <div className="flex shrink-0 justify-center gap-2 lg:w-28 lg:flex-col">
+                {Array.from({ length: Math.max(total, raws.length) }, (_, i) => (
+                  <div key={i} className="max-w-24 flex-1 overflow-hidden rounded-xl border-[3px] border-white bg-[var(--leaf)] lg:flex-none" style={{ aspectRatio: aspect }}>
+                    {raws[i] && <Thumb source={raws[i]} className="h-full w-full object-cover" />}
+                  </div>
+                ))}
+              </div>
             )}
-            <button type="button" aria-label="ตั้งค่า" className="bt min-h-11 w-11 px-0" onClick={() => setShowSettings(true)}>
-              <SettingsIcon className="h-5 w-5" />
-            </button>
-          </>
-        ) : (
-          step !== "done" && (
-            <button type="button" className="bt bt-ghost min-h-11 px-3 text-sm" onClick={reset}>
-              เริ่มใหม่
-            </button>
-          )
+          </main>
         )}
-      </header>
 
-      {notice && (
-        <p role="alert" className="mb-3 rounded-2xl bg-white px-4 py-3 text-sm">
-          {notice}
-        </p>
-      )}
-
-      {live && (
-        <main className="flex flex-1 flex-col gap-4 lg:flex-row lg:gap-8">
-          <div className="flex flex-1 items-center justify-center">
-            <div
-              className="relative overflow-hidden rounded-[1.75rem] border-[6px] border-white bg-[var(--ink)] shadow-[0_14px_36px_rgb(20_48_42/.22)]"
-              style={{ aspectRatio: aspect, width: `min(100%, calc((100dvh - ${step === "setup" ? "9rem" : "8rem"}) * ${aspect}))`, maxHeight: step === "setup" ? undefined : "80dvh" }}
-            >
-              <canvas ref={liveCanvas} className="h-full w-full object-cover" />
-              {cam.state.status === "starting" && <p className="absolute inset-0 grid place-items-center text-white">กำลังเปิดกล้อง…</p>}
-              {cam.state.status === "error" && (
-                <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-[var(--ink)] p-5 text-center text-white">
-                  <p className="display text-xl">{cam.state.message}</p>
-                  <p className="max-w-sm text-sm">{cam.state.help}</p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <button type="button" className="bt" onClick={() => void cam.retry()}>
-                      ลองอีกครั้ง
+        {step === "pick" && (
+          <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
+            <h1 className="text-2xl">{raws.length > layout.shots ? `เลือก ${layout.shots} ภาพที่ชอบ` : "ภาพของคุณ"}</h1>
+            <p className="mb-4 text-sm">แตะตามลำดับที่อยากให้เรียงบนแผ่น แตะซ้ำเพื่อเอาออก</p>
+            <div className={`grid gap-3 ${raws.length === 1 ? "mx-auto w-full max-w-md grid-cols-1" : "grid-cols-2 sm:grid-cols-3"}`}>
+              {raws.map((r, i) => {
+                const at = picked.indexOf(i);
+                return (
+                  <div key={i} className="relative">
+                    <button
+                      type="button"
+                      aria-pressed={at >= 0}
+                      aria-label={`ภาพที่ ${i + 1}${at >= 0 ? ` อยู่ช่องที่ ${at + 1}` : ""}`}
+                      className="opt block w-full overflow-hidden disabled:opacity-60"
+                      disabled={at < 0 && picked.length >= layout.shots}
+                      onClick={() => setPicked(at >= 0 ? picked.filter((p) => p !== i) : [...picked, i])}
+                    >
+                      <Thumb source={processShot(r, look, smooth)} className="block w-full rounded-[.65rem]" />
                     </button>
-                    {inLine && (
-                      <a className="bt" href="/photobooth?openExternalBrowser=1">
-                        เปิดในเบราว์เซอร์
-                      </a>
+                    {at >= 0 && <span className="display pointer-events-none absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-full border-[3px] border-white bg-[var(--pink)] text-lg text-white">{at + 1}</span>}
+                    {cam.state.status === "ready" && (
+                      <button type="button" className="bt bt-ink absolute bottom-3 right-3 min-h-11 px-3 text-sm" onClick={() => void shoot(i)}>
+                        ถ่ายซ้ำ
+                      </button>
                     )}
                   </div>
-                </div>
-              )}
-              {count !== null && (
-                <div className="pointer-events-none absolute inset-0 grid place-items-center" role="timer" aria-live="assertive">
-                  <span key={`${shotNo}-${count}`} className="booth-count">
-                    {count}
-                  </span>
-                </div>
-              )}
-              {step === "shoot" && (
-                <span className="display absolute left-3 top-3 rounded-full bg-[var(--sun)] px-4 py-1.5 text-sm">
-                  ภาพที่ {shotNo} จาก {total}
-                </span>
-              )}
-              {step === "setup" && cam.canSwitch && (
-                <button type="button" aria-label="สลับกล้อง" className="bt bt-round absolute right-3 top-3" onClick={cam.next}>
-                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M4 11a8 8 0 0114-4l2 2M20 4v5h-5M20 13a8 8 0 01-14 4l-2-2M4 20v-5h5" />
-                  </svg>
-                </button>
-              )}
+                );
+              })}
             </div>
-          </div>
-
-          {step === "setup" ? (
-            <div className="flex flex-col gap-4 lg:w-[24rem] lg:justify-center">
-              <section>
-                <h2 className="mb-2 text-base">แบบแผ่นภาพ</h2>
-                <div className="grid grid-cols-3 gap-2">
-                  {LAYOUTS.map((l) => (
-                    <button key={l.id} type="button" className="opt flex flex-col items-center gap-1 px-1 py-2 text-center" aria-pressed={l.id === layoutId} onClick={() => setLayoutId(l.id)}>
-                      <LayoutIcon layout={l} />
-                      <span className="display text-sm leading-tight">{l.name}</span>
-                      <span className="text-xs">{l.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-              <section>
-                <h2 className="mb-2 text-base">โทนสี</h2>
-                <div className="flex gap-2 overflow-x-auto pb-1">
-                  {LOOKS.map((l, i) => (
-                    <button key={l.id} type="button" className="opt w-[4.75rem] shrink-0 p-1 text-xs" aria-pressed={l.id === lookId} onClick={() => setLookId(l.id)}>
-                      <canvas
-                        ref={(el) => {
-                          lookThumbs.current[i] = el;
-                        }}
-                        width={112}
-                        height={112}
-                        className="aspect-square w-full rounded-[.6rem] bg-[var(--leaf)]"
-                        aria-hidden
-                      />
-                      <span className="block truncate py-0.5">{l.name}</span>
-                    </button>
-                  ))}
-                </div>
-                <label className="mt-2 flex items-center gap-3 text-sm">
-                  <span className="shrink-0">ผิวเนียน</span>
-                  <input type="range" min={0} max={1} step={0.1} value={smooth} className="w-full accent-[var(--pink)]" onChange={(e) => setSmooth(Number(e.target.value))} />
-                </label>
-              </section>
-              <section className="flex items-center gap-2 text-sm">
-                <span className="shrink-0">นับถอยหลัง</span>
-                {([3, 5, 10] as const).map((n) => (
-                  <button key={n} type="button" aria-pressed={settings.countdown === n} className="min-h-11 flex-1 rounded-xl bg-white aria-pressed:bg-[var(--ink)] aria-pressed:text-white" onClick={() => update({ countdown: n })}>
-                    {n} วินาที
-                  </button>
-                ))}
-              </section>
-              <div className="sticky bottom-3 flex gap-2">
-                <button type="button" className="bt bt-main flex-1 shadow-[0_8px_20px_rgb(255_63_116/.35)]" disabled={cam.state.status !== "ready"} onClick={() => void shoot()}>
-                  <CameraIcon className="h-6 w-6" /> ถ่าย {total} ภาพ
-                </button>
-                <label className="bt min-h-14 cursor-pointer px-4" title="เลือกภาพจากเครื่อง">
-                  <UploadIcon className="h-5 w-5" />
-                  <span className="sr-only">เลือกภาพจากเครื่อง</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      void importFiles(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              </div>
+            <div className="sticky bottom-3 mt-auto pt-5">
+              <button type="button" className="bt bt-main mx-auto flex w-full max-w-md" disabled={picked.length !== layout.shots} onClick={() => setStep("decorate")}>
+                {picked.length === layout.shots ? "ไปตกแต่ง" : `เลือกแล้ว ${picked.length} จาก ${layout.shots}`}
+              </button>
             </div>
-          ) : (
-            <div className="flex shrink-0 justify-center gap-2 lg:w-28 lg:flex-col">
-              {Array.from({ length: Math.max(total, raws.length) }, (_, i) => (
-                <div key={i} className="max-w-24 flex-1 overflow-hidden rounded-xl border-[3px] border-white bg-[var(--leaf)] lg:flex-none" style={{ aspectRatio: aspect }}>
-                  {raws[i] && <Thumb source={raws[i]} className="h-full w-full object-cover" />}
-                </div>
-              ))}
+          </main>
+        )}
+
+        {step === "decorate" && (
+          <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
+            <Editor sheet={sheet} decor={decor} setDecor={setDecor} setTheme={setFrame} look={lookId} smooth={smooth} setLook={setLookId} setSmooth={setSmooth} />
+            <div className="flex shrink-0 gap-2 pt-3 md:justify-end">
+              <button type="button" className="bt" onClick={() => setStep("pick")}>
+                กลับไปเลือกภาพ
+              </button>
+              <button type="button" className="bt bt-main flex-1 md:w-[24rem] md:flex-none" disabled={busy} onClick={finish}>
+                {busy ? "กำลังสร้างภาพ…" : "เสร็จแล้ว"}
+              </button>
             </div>
-          )}
-        </main>
-      )}
+          </main>
+        )}
 
-      {step === "pick" && (
-        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
-          <h1 className="text-2xl">
-            {raws.length > layout.shots ? `เลือก ${layout.shots} ภาพที่ชอบ` : "ภาพของคุณ"}
-          </h1>
-          <p className="mb-4 text-sm">แตะตามลำดับที่อยากให้เรียงบนแผ่น แตะซ้ำเพื่อเอาออก</p>
-          <div className={`grid gap-3 ${raws.length === 1 ? "mx-auto w-full max-w-md grid-cols-1" : "grid-cols-2 sm:grid-cols-3"}`}>
-            {raws.map((r, i) => {
-              const at = picked.indexOf(i);
-              return (
-                <div key={i} className="relative">
-                  <button
-                    type="button"
-                    aria-pressed={at >= 0}
-                    aria-label={`ภาพที่ ${i + 1}${at >= 0 ? ` อยู่ช่องที่ ${at + 1}` : ""}`}
-                    className="opt block w-full overflow-hidden disabled:opacity-60"
-                    disabled={at < 0 && picked.length >= layout.shots}
-                    onClick={() => setPicked(at >= 0 ? picked.filter((p) => p !== i) : [...picked, i])}
-                  >
-                    <Thumb source={processShot(r, look, smooth)} className="block w-full rounded-[.65rem]" />
-                  </button>
-                  {at >= 0 && <span className="display pointer-events-none absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-full border-[3px] border-white bg-[var(--pink)] text-lg text-white">{at + 1}</span>}
-                  {cam.state.status === "ready" && (
-                    <button type="button" className="bt bt-ink absolute bottom-3 right-3 min-h-11 px-3 text-sm" onClick={() => void shoot(i)}>
-                      ถ่ายซ้ำ
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="sticky bottom-3 mt-auto pt-5">
-            <button type="button" className="bt bt-main mx-auto flex w-full max-w-md" disabled={picked.length !== layout.shots} onClick={() => setStep("decorate")}>
-              {picked.length === layout.shots ? "ไปตกแต่ง" : `เลือกแล้ว ${picked.length} จาก ${layout.shots}`}
-            </button>
-          </div>
-        </main>
-      )}
+        {step === "done" && output && <Finish {...output} layout={layout} event={event} onRestart={reset} onEdit={() => setStep("decorate")} />}
 
-      {step === "decorate" && (
-        <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col">
-          <Editor sheet={sheet} decor={decor} setDecor={setDecor} setTheme={setTheme} look={lookId} smooth={smooth} setLook={setLookId} setSmooth={setSmooth} />
-          <div className="flex shrink-0 gap-2 pt-3 md:justify-end">
-            <button type="button" className="bt" onClick={() => setStep("pick")}>
-              กลับไปเลือกภาพ
-            </button>
-            <button type="button" className="bt bt-main flex-1 md:w-[24rem] md:flex-none" disabled={busy} onClick={finish}>
-              {busy ? "กำลังสร้างภาพ…" : "เสร็จแล้ว"}
-            </button>
-          </div>
-        </main>
-      )}
-
-      {step === "done" && output && <Finish {...output} layout={layout} event={event} onRestart={reset} onEdit={() => setStep("decorate")} />}
-
-      <video ref={videoRef} muted playsInline autoPlay aria-hidden className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0" />
-      {flash !== "off" && <div className={`pointer-events-none fixed inset-0 z-50 bg-white ${flash === "fade" ? "booth-flash" : ""}`} aria-hidden />}
-      <SettingsDialog open={showSettings} onClose={() => setShowSettings(false)} settings={settings} update={update} event={event} schoolName={schoolName} />
-    </div>
+        <video ref={videoRef} muted playsInline autoPlay aria-hidden className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0" />
+        {flash !== "off" && <div className={`pointer-events-none fixed inset-0 z-50 bg-white ${flash === "fade" ? "booth-flash" : ""}`} aria-hidden />}
+        <SettingsDialog open={showSettings} onClose={() => setShowSettings(false)} settings={settings} update={update} event={event} schoolName={schoolName} />
+        <ThemeDialog open={showThemes} onClose={() => setShowThemes(false)} current={ui} chosen={settings.uiTheme} onChoose={(uiTheme) => update({ uiTheme })} event={event} />
+      </div>
+    </ThemeShell>
   );
 }

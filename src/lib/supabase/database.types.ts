@@ -15,9 +15,9 @@ export type Database = {
   public: {
     Tables: {
       booth_events: {
-        Row: { id: string; title: string; subtitle: string; is_open: boolean; allow_print: boolean; max_photos: number; created_at: string }
-        Insert: { id?: string; title: string; subtitle?: string; is_open?: boolean; allow_print?: boolean; max_photos?: number; created_at?: string }
-        Update: { id?: string; title?: string; subtitle?: string; is_open?: boolean; allow_print?: boolean; max_photos?: number; created_at?: string }
+        Row: { id: string; title: string; subtitle: string; is_open: boolean; allow_print: boolean; theme: string; max_photos: number; created_at: string }
+        Insert: { id?: string; title: string; subtitle?: string; is_open?: boolean; allow_print?: boolean; theme?: string; max_photos?: number; created_at?: string }
+        Update: { id?: string; title?: string; subtitle?: string; is_open?: boolean; allow_print?: boolean; theme?: string; max_photos?: number; created_at?: string }
         Relationships: []
       }
       booth_photos: {

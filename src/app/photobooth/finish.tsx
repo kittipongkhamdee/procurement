@@ -88,7 +88,7 @@ export function Finish({ file, url, layout, event, onRestart, onEdit }: Output &
         </div>
       </div>
 
-      <dialog ref={printBox} className="m-auto w-full max-w-md rounded-3xl p-6 backdrop:bg-[#14302a]/60" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
+      <dialog ref={printBox} className="m-auto w-full max-w-md rounded-3xl p-6 backdrop:bg-black/60" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xl">พิมพ์ภาพ</h2>
           <button type="button" className="bt bt-ghost min-h-10 px-3 text-sm" onClick={() => printBox.current?.close()}>

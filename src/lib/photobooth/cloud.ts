@@ -4,7 +4,7 @@
 import { createClient } from "@/lib/supabase/client";
 
 export const BUCKET = "photobooth";
-export type BoothEvent = { id: string; title: string; subtitle: string; allow_print: boolean };
+export type BoothEvent = { id: string; title: string; subtitle: string; allow_print: boolean; theme: string };
 export type BoothPhoto = { id: string; event_id: string; layout: string; shared: boolean; created_at: string };
 
 const EVENT_CACHE = "booth-event";
@@ -19,7 +19,7 @@ export const photoPageUrl = (eventId: string, id: string) => `${window.location.
 export async function fetchOpenEvent(): Promise<BoothEvent | null> {
   const db = client();
   if (!db) return null;
-  const { data, error, status } = await db.from("booth_events").select("id, title, subtitle, allow_print").eq("is_open", true).maybeSingle();
+  const { data, error, status } = await db.from("booth_events").select("id, title, subtitle, allow_print, theme").eq("is_open", true).maybeSingle();
   if (error && status === 0) {
     try {
       return JSON.parse(localStorage.getItem(EVENT_CACHE) ?? "null") as BoothEvent | null;

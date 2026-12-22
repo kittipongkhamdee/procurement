@@ -302,7 +302,7 @@ export function Editor({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 md:w-[24rem] md:flex-none">
-        <div role="tablist" className="flex shrink-0 gap-1 overflow-x-auto rounded-2xl bg-white/60 p-1">
+        <div role="tablist" className="flex shrink-0 gap-1 overflow-x-auto rounded-2xl bg-white p-1">
           {TABS.map((t) => (
             <button
               key={t.id}

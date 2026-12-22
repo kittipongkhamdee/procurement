@@ -1,17 +1,19 @@
-/* ธีมของตู้ถ่ายภาพ: มิ้นท์ + เขียวเข้ม + ชมพูสติ๊กเกอร์ — แยกจากธีมกรมท่า-ทองของระบบหลัก */
+/* ค่าเริ่มต้น (มิ้นท์) — ThemeShell เปลี่ยนตัวแปรเหล่านี้ตามธีมงาน: --on/--page = บนพื้นหน้า, --ink/--mint = บนการ์ดขาว */
 .booth {
   --ink: #14302a;
-  --mint: #d5efe2;
+  --page: #d5efe2;
+  --on: #14302a;
+  --mint: #e8f6ef;
   --leaf: #9fd6bd;
   --pink: #ff3f74;
   --sun: #ffcf33;
-  background: var(--mint);
-  color: var(--ink);
+  background: var(--page);
+  color: var(--on);
   font-family: var(--font-noto-sans-thai), sans-serif;
   touch-action: manipulation;
 }
 .booth h1, .booth h2, .booth h3, .booth .display { font-family: var(--font-mitr), sans-serif; font-weight: 600; }
-.booth button:focus-visible, .booth a:focus-visible, .booth input:focus-visible, .booth summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.booth button:focus-visible, .booth a:focus-visible, .booth input:focus-visible, .booth summary:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
 /* อยู่ใน layer เดียวกับคลาสของระบบ เพื่อให้ utility ของ Tailwind ปรับขนาดทับได้ */
 @layer components {
 .bt {
@@ -20,18 +22,22 @@
   font-family: var(--font-mitr), sans-serif; font-weight: 500; font-size: 1rem; line-height: 1.3; text-align: center;
   background: #fff; color: var(--ink); cursor: pointer; transition: transform .12s, background .15s;
 }
-.bt:hover { background: #f3fbf7; }
+.bt:hover { background: var(--mint); }
 .bt:active { transform: scale(.97); }
-.bt:disabled { opacity: .45; cursor: not-allowed; }
+.bt:disabled { cursor: not-allowed; background: color-mix(in srgb, var(--ink) 18%, white); color: color-mix(in srgb, var(--ink) 80%, white); box-shadow: none; }
 .bt-main { background: var(--pink); color: #fff; font-size: 1.125rem; min-height: 3.5rem; }
-.bt-main:hover { background: #e92c62; }
+.bt-main:hover { background: color-mix(in srgb, var(--pink) 88%, black); }
 .bt-ink { background: var(--ink); color: #fff; }
-.bt-ink:hover { background: #21463e; }
-.bt-ghost { background: transparent; }
-.bt-ghost:hover { background: rgb(20 48 42 / .08); }
+.bt-ink:hover { background: color-mix(in srgb, var(--ink) 85%, white); }
+.bt-ghost { background: transparent; color: var(--on); }
+.bt-ghost:hover { background: color-mix(in srgb, var(--on) 12%, transparent); }
 .bt-round { width: 3rem; height: 3rem; min-height: 0; padding: 0; border-radius: 999px; background: rgb(20 48 42 / .72); color: #fff; }
 .bt-round:hover { background: var(--ink); }
-.opt { border-radius: .9rem; background: #fff; border: 3px solid transparent; cursor: pointer; transition: border-color .12s; }
+.booth dialog { --on: var(--ink); color: var(--ink); }
+.booth .bg-white { color: var(--ink); }
+.booth-panel { background: rgb(255 255 255 / .9); color: var(--ink); --on: var(--ink); border-radius: 1.75rem; padding: .85rem; }
+.booth-panel .opt, .booth dialog .opt { background: var(--mint); }
+.opt { color: var(--ink); border-radius: .9rem; background: #fff; border: 3px solid transparent; cursor: pointer; transition: border-color .12s; }
 .opt[aria-pressed="true"] { border-color: var(--pink); }
 }
 .booth-count { font-family: var(--font-mitr), sans-serif; font-weight: 600; font-size: min(45vh, 45vw); line-height: 1; color: #fff; -webkit-text-stroke: .04em var(--ink); paint-order: stroke fill; animation: booth-pop .9s ease-out both; }
@@ -40,7 +46,13 @@
 @keyframes booth-flash { from { opacity: 1; } to { opacity: 0; } }
 @keyframes booth-stick { 0% { transform: rotate(-7deg) scale(1.15); opacity: 0; } 100% { transform: rotate(-2deg) scale(1); opacity: 1; } }
 .booth-stick { animation: booth-stick .45s cubic-bezier(.2, 1.3, .5, 1) both; }
+/* ของประดับลอยหลังหน้าจอ */
+.booth-float { position: absolute; top: 0; max-width: none; animation: booth-fall linear infinite both; will-change: transform; }
+.booth-rise { animation-name: booth-up; }
+@keyframes booth-fall { from { transform: translateY(-12vh) rotate(-18deg); } to { transform: translateY(112vh) rotate(24deg); } }
+@keyframes booth-up { from { transform: translateY(112vh) rotate(-8deg); } to { transform: translateY(-20vh) rotate(8deg); } }
 @media (prefers-reduced-motion: reduce) {
+  .booth-float { display: none; }
   .booth-count, .booth-stick { animation: none; }
   .booth-stick { transform: rotate(-2deg); }
 }

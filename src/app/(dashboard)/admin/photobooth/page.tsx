@@ -9,6 +9,7 @@ import { PhotoboothPrintPanel } from "@/components/photobooth-print-panel";
 import { useAuth } from "@/lib/AuthContext";
 import { BUCKET, photoPageUrl, photoPath, photoUrl, type BoothPhoto } from "@/lib/photobooth/cloud";
 import { layoutById, sizeMm } from "@/lib/photobooth/layouts";
+import { UI_THEMES } from "@/lib/photobooth/ui-themes";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/lib/supabase/database.types";
 import { alertError, confirmDelete, toastSuccess } from "@/lib/swal";
@@ -30,6 +31,7 @@ function EventForm({ event, onSaved }: { event?: EventRow; onSaved: () => void }
           subtitle: String(f.get("subtitle")).trim(),
           max_photos: Number(f.get("max_photos")),
           allow_print: f.get("allow_print") === "on",
+          theme: String(f.get("theme")),
         };
         setBusy(true);
         const db = createClient();
@@ -52,6 +54,16 @@ function EventForm({ event, onSaved }: { event?: EventRow; onSaved: () => void }
       <label className="block">
         <span className="label">รับภาพสูงสุด</span>
         <input name="max_photos" type="number" min={1} max={5000} required defaultValue={event?.max_photos ?? 1000} className="input" />
+      </label>
+      <label className="block">
+        <span className="label">ธีมหน้าตาระบบ</span>
+        <select name="theme" defaultValue={event?.theme ?? "mint"} className="input">
+          {UI_THEMES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input name="allow_print" type="checkbox" defaultChecked={event?.allow_print ?? true} /> ให้ผู้ถ่ายสั่งพิมพ์จากหน้าตู้ได้
