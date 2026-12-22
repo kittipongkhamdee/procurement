@@ -14,6 +14,20 @@ export type Database = {
   }
   public: {
     Tables: {
+      booth_events: {
+        Row: { id: string; title: string; subtitle: string; is_open: boolean; allow_print: boolean; max_photos: number; created_at: string }
+        Insert: { id?: string; title: string; subtitle?: string; is_open?: boolean; allow_print?: boolean; max_photos?: number; created_at?: string }
+        Update: { id?: string; title?: string; subtitle?: string; is_open?: boolean; allow_print?: boolean; max_photos?: number; created_at?: string }
+        Relationships: []
+      }
+      booth_photos: {
+        Row: { id: string; event_id: string; layout: string; shared: boolean; created_at: string }
+        Insert: { id: string; event_id: string; layout: string; shared?: boolean; created_at?: string }
+        Update: { id?: string; event_id?: string; layout?: string; shared?: boolean; created_at?: string }
+        Relationships: [
+          { foreignKeyName: "booth_photos_event_id_fkey"; columns: ["event_id"]; isOneToOne: false; referencedRelation: "booth_events"; referencedColumns: ["id"] },
+        ]
+      }
       fin_accounts: {
         Row: {
           account_no: string | null

@@ -5,6 +5,7 @@ import { MaintenanceGate } from "@/components/maintenance-gate";
 import {
   ArchiveIcon,
   BoxIcon,
+  CameraIcon,
   CoinsIcon,
   ClipboardCheckIcon,
   FileSignatureIcon,
@@ -96,6 +97,7 @@ const ADMIN_SECTION = {
   items: [
     { href: "/admin/users", label: "จัดการผู้ใช้และสิทธิ์", icon: <UsersIcon className={ICON_CLASS} /> },
     { href: "/admin/activity-logs", label: "ประวัติการใช้งานระบบ", icon: <ClipboardCheckIcon className={ICON_CLASS} /> },
+    { href: "/admin/photobooth", label: "ตู้ถ่ายภาพสติ๊กเกอร์", icon: <CameraIcon className={ICON_CLASS} /> },
     { href: "/settings", label: "ตั้งค่าระบบ", icon: <SettingsIcon className={ICON_CLASS} /> },
   ],
 };
